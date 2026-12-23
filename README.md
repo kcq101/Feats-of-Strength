@@ -1,0 +1,18 @@
+# Feats of Strength
+
+The Beer Chop Championship. A Festivus arcade tournament for 2 to 12 friends in different places. Your phone is the chopping hand. The beer is imaginary: strike only air.
+
+- `feats/host/` runs the show. `feats/player/` is a fighter's phone. `feats/arena/` is the television. `feats/lab/` tests motion sensors.
+- Host: open the arena, share the code, wait for gold lamps, hold the red button.
+- Television: tap **Cast to TV** on the host desk, then type the four letters the TV shows. Or open the arena link on a laptop and cast the tab.
+
+## How it works
+- Plain JavaScript modules, no build step. Firebase, PeerJS and the QR generator are bundled once in `vendor/lib.js` (`npm run vendor`).
+- `src/game.js` tournament logic. `src/motion.js` chop detection and scoring. `src/net.js` all Firebase calls. `src/arena.js`, `player.js`, `host.js` the screens. `src/gfx.js` pixel art, `src/sound.js` generated sound. `src/tv.js` casting through Duck Dash's shared receiver.
+- Each phone scores its own chop against its own countdown, so network delay cannot change a score.
+- `database.rules.json` must be published in the Firebase console. `src/config.js` holds the public web config.
+
+## Tests
+- `npm test`: scoring and tournaments of every size.
+- `node test/rules.test.mjs`: the security rules, against the database emulator on port 9000.
+- `node test/e2e.mjs 6`: a whole tournament across eight browser windows, same emulator.
