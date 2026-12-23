@@ -2,7 +2,7 @@
 // Needs the emulator on port 9000. Usage: node test/e2e.mjs [players] [shots-dir]. HOSTFIGHTS=1 runs host and first fighter on one phone.
 import puppeteer from 'puppeteer-core'; import http from 'http'; import fs from 'fs'; import path from 'path';
 const N = +process.argv[2] || 6, dir = process.argv[3] || '/tmp/shots', base = 'http://localhost:8123/feats/'; fs.mkdirSync(dir, { recursive: true });
-const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', png: 'image/png' };
+const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp' };
 http.createServer((q, s) => { let f = path.join('.', decodeURI(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': mime[f.split('.').pop()] || 'text/plain' }); s.end(e ? '' : d); }); }).listen(8123);
 await fetch('http://127.0.0.1:9000/.settings/rules.json?ns=demo-feats-default-rtdb', { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: fs.readFileSync('database.rules.json') }).then(async r => { if (!r.ok) throw new Error(await r.text()); });
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required'] });

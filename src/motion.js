@@ -16,10 +16,10 @@ function stroke(ts, s, p) {
   let area = 0; for (let n = i; n < j; n++) area += (s[n] + s[n + 1]) / 2 * (ts[n + 1] - ts[n]) / 1000;
   const curve = Array.from({ length: 24 }, (_, q) => {
     const t = ts[i] + (ts[j] - ts[i]) * q / 23; let n = i; while (n < j - 1 && ts[n + 1] < t) n++;
-    const f = clamp((t - ts[n]) / Math.max(1, ts[n + 1] - ts[n])); return (s[n] + (s[n + 1] - s[n]) * f) / pk;
+    const m = Math.min(n + 1, s.length - 1), f = clamp((t - ts[n]) / Math.max(1, ts[m] - ts[n])); return (s[n] + (s[m] - s[n]) * f) / pk;
   });
   let bumps = 0; for (let n = i + 1; n < j; n++) if (s[n] < s[n - 1] && s[n] < s[n + 1] && s[n] < pk * .8) bumps++;
-  return { i, j, impact, peak: pk, ms: ts[j] - ts[i], area, curve, bumps };
+  return { i, j, impact, peak: pk, ms: Math.max(1, ts[j] - ts[i]), area, curve, bumps };
 }
 
 // There is no countdown. A fighter raises an arm and holds it; once it is steady, the next stroke counts.

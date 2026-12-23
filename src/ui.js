@@ -10,3 +10,4 @@ export function holdButton(label, fn) {
   b.onpointerdown = e => { b.setPointerCapture?.(e.pointerId); go(); }; b.onpointerup = b.onpointercancel = b.onblur = stop; b.oncontextmenu = e => e.preventDefault();
   b.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(); }; b.onkeyup = stop; return b;
 }
+export const logo = () => h('img.logo', { src: new URL('../img/logo.webp', import.meta.url).href, alt: 'Feats of Strength' });

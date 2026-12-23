@@ -28,6 +28,7 @@ test('swipes score', () => {
   const good = M.score(M.findSwipe(sw(0)), p), over = M.score(M.findSwipe(sw(0, 1)), p);
   assert.ok(good.total > 8800, JSON.stringify(good)); assert.ok(over.control < good.control); assert.equal(M.findSwipe([]), null);
 });
+test('a swipe that arrives in one lump still gets a real number', () => { const c = M.findSwipe([{ t: 0, x: .2, y: .15 }, { t: 500, x: .2, y: .15 }, { t: 900, x: .2, y: .15 }, { t: 916, x: .2, y: .66 }]); assert.ok(c); const r = M.score(c, M.learn([c, c, c])); assert.ok(Object.values(r).every(v => typeof v === 'string' || Number.isFinite(v)), JSON.stringify(r)); });
 test('tournaments of every size finish with a champion and awards', () => {
   for (let n = 2; n <= 12; n++) for (let k = 0; k < 40; k++) {
     const room = { meta: {}, state: { phase: 'lobby' }, players: {}, duels: {}, results: {} };

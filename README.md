@@ -9,9 +9,14 @@ The Beer Chop Championship. A Festivus arcade tournament for 2 to 12 friends in 
 
 ## How it works
 - Plain JavaScript modules, no build step. Firebase, PeerJS and the QR generator are bundled once in `vendor/lib.js` (`npm run vendor`).
-- `src/game.js` tournament logic. `src/motion.js` chop detection and scoring. `src/net.js` all Firebase calls. `src/arena.js`, `player.js`, `host.js` the screens. `src/gfx.js` pixel art, `src/sound.js` generated sound. `src/tv.js` casting through Duck Dash's shared receiver.
+- `src/game.js` tournament logic. `src/motion.js` chop detection and scoring. `src/net.js` all Firebase calls. `src/arena.js`, `player.js`, `host.js` the screens. `src/gfx.js` drawing and lettering, `src/dojo.js` the chop scene, `src/sound.js` generated sound. `src/tv.js` casting through Duck Dash's shared receiver.
 - There is no countdown. A fighter raises an arm, holds it until the phone cues them, then chops when ready. Each phone scores its own chop, so network delay cannot change a score.
 - `database.rules.json` must be published in the Firebase console. `src/config.js` holds the public web config.
+
+## The pictures
+- Everything in `img/` was rendered for this game with Blender from the scripts in `art/`. `art/cast.py` lists the twelve fighters.
+- To rebuild: install `bpy`, point `MH` at MakeHuman's `makehuman/data` folder, run `art/render.py` for each picture (`fighter 0 guard`, `portrait 0`, `props full`, `bg`) and `art/logo.py`, then `art/pack.py`.
+- The fighters are shaped from the MakeHuman base mesh (CC0). Hair, clothes, props and room are original. Fonts are Anton and Barlow Condensed (SIL Open Font License, texts in `fonts/`).
 
 ## Tests
 - `npm test`: scoring and tournaments of every size.

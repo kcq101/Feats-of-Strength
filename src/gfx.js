@@ -1,85 +1,59 @@
-// Pixel art, drawn by code at arcade resolution. Text and portraits are cached, because televisions are slow.
-export const C = { K: '#0B0B0D', G: '#343B42', M: '#6B757E', A: '#A9B2BA', L: '#E8ECEF', O: '#B8954A', Y: '#E0C27A', R: '#A3201C', S: '#17191c' };
-export const SILVER = [C.L, C.L, C.L, C.A, C.A, C.M, C.L, C.A, C.M, C.G], GOLD = [C.L, C.Y, C.Y, C.O, C.Y, C.O, C.O];
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+// Broadcast graphics: metal lettering, steel plates and pictures. Layouts use a small coordinate grid (480x270 on a
+// television) and everything is drawn at the canvas's own resolution. Lettering is cached, because televisions are slow.
+import { CAST, ART } from './art.js';
+export const C = { K: '#08080A', G: '#2B3138', M: '#6B757E', A: '#B4BCC4', L: '#F1F3F4', O: '#B8872F', Y: '#F0C465', R: '#A81712', S: '#14161a' };
+export const SILVER = 'silver', GOLD = 'gold';
+const METAL = {   // sky, horizon, ground: the way chrome was painted on every arcade cabinet
+  silver: [[0, '#FFFFFF'], [.30, '#DCE4EC'], [.49, '#8D9AA8'], [.52, '#2F3842'], [.60, '#6E7C8A'], [.82, '#DDE5EC'], [1, '#FFFFFF']],
+  gold: [[0, '#FFF9DC'], [.30, '#FFD977'], [.49, '#D08A1C'], [.52, '#5E3006'], [.62, '#B8741A'], [.84, '#FFD774'], [1, '#FFF6CF']] };
 const cache = new Map();
 export function cached(key, w, h, draw) {
-  let c = cache.get(key); if (c) return c;
-  if (cache.size > 600) for (const k of [...cache.keys()].slice(0, 200)) cache.delete(k);
-  c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); draw(c.getContext('2d')); cache.set(key, c); return c;
+  let c = cache.get(key); if (c) { cache.delete(key); cache.set(key, c); return c; }
+  if (cache.size > 400) for (const k of [...cache.keys()].slice(0, 120)) cache.delete(k);
+  c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); draw(c.getContext('2d'), c); cache.set(key, c); return c;
 }
-let loaded;
-export const fonts = () => loaded ||= load();
-async function load() {
-  for (const [n, f] of [['J', 'jersey10'], ['V', 'vt323']]) { const x = new FontFace(n, `url(${new URL(`../fonts/${f}.woff2`, import.meta.url)})`); document.fonts.add(await x.load()); }
-}
-const scratch = document.createElement('canvas');
-function glyphs(s, sz, f) {
-  const q = scratch.getContext('2d', { willReadFrequently: true }); q.font = `${sz}px ${f}`; const w = Math.ceil(q.measureText(s).width) + 8;
-  scratch.width = w; scratch.height = sz * 2; q.font = `${sz}px ${f}`; q.textBaseline = 'alphabetic'; q.fillStyle = '#000'; q.fillText(s, 4, Math.round(sz * 1.3));
-  const d = q.getImageData(0, 0, w, sz * 2).data, px = []; let a = 1e9, b = 0;
-  for (let j = 0; j < sz * 2; j++) for (let i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3] > 120) { px.push(i, j); a = Math.min(a, j); b = Math.max(b, j); }
-  return { px, w: w - 8, a, b };
-}
+let loaded; const at = p => new URL('../' + p, import.meta.url).href;
+export const fonts = () => loaded ||= Promise.all([['Anton', 'anton', {}], ['Barlow', 'barlow', {}], ['BarlowX', 'barlow-xi', {}]].map(async ([n, f, o]) => document.fonts.add(await new FontFace(n, `url(${at(`fonts/${f}.woff2`)})`, o).load())));
+const pics = new Map();
+// Returns a picture once it is ready, and starts loading it on first use.
+export function pic(name) { let i = pics.get(name); if (!i) { i = new Image(); i.src = at('img/' + name); i.decode().then(() => i.ok = true, () => i.ok = i.complete && i.naturalWidth > 0); pics.set(name, i); } return i.ok ? i : null; }
+export const castOf = seed => ((Math.floor(seed) || 0) % CAST + CAST) % CAST;
+// Big sizes use Anton; reading sizes use Barlow Condensed. Sizes are cap-height matched so layouts hold.
+const face = (sz, f) => f === 'V' ? [`${sz * .95}px Barlow`, .70 * .95] : sz >= 26 ? [`${sz * .70}px Anton`, .86 * .70] : [`${sz * .96}px BarlowX`, .70 * .96];
+const scratch = document.createElement('canvas').getContext('2d');
 export class Pix {
-  constructor(canvas, w, h) { this.cv = canvas; this.size(w, h); }
-  size(w, h) { this.w = this.cv.width = w; this.h = this.cv.height = h; this.c = this.cv.getContext('2d'); this.c.imageSmoothingEnabled = false; }
-  r(x, y, w, h, f) { this.c.fillStyle = f; this.c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
-  width(s, sz, f = 'J') { const q = scratch.getContext('2d'); q.font = `${sz}px ${f}`; return q.measureText(s).width; }
-  // Shrinks to fit max. Sizes step down so letters stay on the grid.
-  text(s, x, y, sz, col = C.L, { f = 'J', al = 'left', out, sh, bands, max } = {}) {
-    s = String(s); if (!s) return 0; while (max && sz > 10 && this.width(s, sz, f) > max) sz -= 2;
-    const key = ['t', s, sz, f, col, out, sh, bands].join('|'), P = 6;
-    const spr = cached(key, 0, 0, c => {
-      const g = glyphs(s, sz, f), k = c.canvas; k.width = g.w + 8 + P * 2; k.height = sz * 2 + P * 2; k.tw = g.w; const dot = (i, j, n, z) => { c.fillStyle = z; c.fillRect(i - n + P, j - n + P, 1 + 2 * n, 1 + 2 * n); };
-      if (sh) for (let i = 0; i < g.px.length; i += 2) dot(g.px[i] + sh[0], g.px[i + 1] + sh[0], 0, sh[1]);
-      if (out) for (let i = 0; i < g.px.length; i += 2) dot(g.px[i], g.px[i + 1], out[0], out[1]);
-      for (let i = 0; i < g.px.length; i += 2) dot(g.px[i], g.px[i + 1], 0, bands ? bands[Math.min(bands.length - 1, Math.floor((g.px[i + 1] - g.a) / (g.b - g.a + 1) * bands.length))] : col);
+  constructor(canvas, w, h, s = 2) { this.cv = canvas; this.size(w, h, s); }
+  size(w, h, s = this.s || 2) { if (this.w === w && this.h === h && this.s === s) return; this.w = w; this.h = h; this.s = s; this.cv.width = Math.round(w * s); this.cv.height = Math.round(h * s); this.c = this.cv.getContext('2d'); this.c.setTransform(s, 0, 0, s, 0, 0); this.c.imageSmoothingQuality = 'high'; }
+  r(x, y, w, h, f) { this.c.fillStyle = f; this.c.fillRect(x, y, w, h); }
+  width(s, sz, f = 'J') { scratch.font = face(sz, f)[0]; return scratch.measureText(s).width; }
+  // Shrinks to fit max. bands picks a metal, out is [width, colour], sh is [offset, colour].
+  text(s, x, y, sz, col = C.L, { f = 'J', al = 'left', out, sh, bands, max, deep = 0 } = {}) {
+    s = String(s); if (!s) return 0; const w0 = this.width(s, sz, f); if (max && w0 > max) sz *= max / w0;
+    const [font, cap] = face(sz, f), w = this.width(s, sz, f), P = 6 + (out?.[0] || 0) * 2 + deep + (sh?.[0] || 0), H = sz * 1.15, k = this.s;
+    const spr = cached(['t', s, sz.toFixed(1), f, col, out, sh, bands, deep, k].join('|'), (w + P * 2) * k, (H + P * 2) * k, c => {
+      c.scale(k, k); c.font = font; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.miterLimit = 3; const X = P, Y = P + sz * .9, top = Y - sz * cap; const line = (o, z, dx = 0, dy = 0) => { c.strokeStyle = z; c.lineWidth = o * 2; c.strokeText(s, X + dx, Y + dy); };
+      if (sh) { c.fillStyle = sh[1]; if (out) line(out[0], sh[1], sh[0] * .7, sh[0]); c.fillText(s, X + sh[0] * .7, Y + sh[0]); }
+      for (let i = deep; i > 0; i -= .5) { c.fillStyle = i > deep - .6 ? '#000' : bands === 'gold' ? '#4a2505' : '#1b2026'; if (out) line(out[0], c.fillStyle, i * .5, i); c.fillText(s, X + i * .5, Y + i); }
+      if (out) line(out[0], out[1]); if (deep) line(Math.max(.5, out ? out[0] * .45 : .6), bands === 'gold' ? '#7a4208' : '#39424c');
+      if (bands) { const g = c.createLinearGradient(0, top, 0, Y); for (const [q, z] of METAL[bands] || METAL.silver) g.addColorStop(q, z); c.fillStyle = g; } else c.fillStyle = col; c.fillText(s, X, Y);
+      if (bands && sz > 30) { c.save(); c.globalCompositeOperation = 'source-atop'; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = .7; c.strokeText(s, X + .35, Y + .45); c.restore(); }
     });
-    const w = spr.tw; this.c.drawImage(spr, Math.round(al === 'center' ? x - w / 2 : al === 'right' ? x - w : x) - 4 - P, Math.round(y - Math.round(sz * 1.3)) - P); return w;
+    this.c.drawImage(spr, (al === 'center' ? x - w / 2 : al === 'right' ? x - w : x) - P, y - sz * .9 - P, spr.width / k, spr.height / k); return w;
   }
-  big(s, x, y, sz, bands = SILVER, edge = C.O, max) { this.text(s, x, y, sz, C.K, { al: 'center', out: [3, C.K], max }); this.text(s, x, y, sz, C.L, { al: 'center', out: [1, edge], bands, max }); }
-  dith(key, x, y, w, h, a, b, fn) {
-    this.c.drawImage(cached('d' + key + w + 'x' + h, w, h, c => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const z = fn(i / w, j / h) > (BAYER[(j % 4) * 4 + i % 4] + .5) / 16 ? b : a; if (z) { c.fillStyle = z; c.fillRect(i, j, 1, 1); } } }), x, y);
-  }
-  rays(key, cx, cy, a, b) {
-    this.c.drawImage(cached('r' + key + this.w, this.w, this.h, c => { c.fillStyle = C.K; c.fillRect(0, 0, this.w, this.h); for (let i = 0; i < 28; i++) { const t = i / 28 * 6.283; c.fillStyle = i % 2 ? a : b; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + 600 * Math.cos(t), cy + 600 * Math.sin(t)); c.lineTo(cx + 600 * Math.cos(t + .11), cy + 600 * Math.sin(t + .11)); c.fill(); } }), 0, 0);
-  }
-  pole(x, y, w, h) { const k = [C.G, C.M, C.A, C.L, C.L, C.A, C.A, C.M, C.M, C.G, C.G]; for (let i = 0; i < w; i++) this.r(x + i, y, 1, h, k[Math.floor(i / w * k.length)]); for (let j = y + 7; j < y + h - 9; j += 23) this.r(x + w * .3, j, Math.max(1, w * .12), 9, '#fff'); }
-  barPole(x, y, w) { [C.G, C.M, C.A, C.L, C.L, C.A, C.A, C.M, C.M, C.G].forEach((k, i) => this.r(x, y + i, w, 1, k)); }
-  plate(x, y, w, h, f = C.G) { this.r(x, y, w, h, f); this.r(x, y, w, 1, C.A); this.r(x, y + h - 1, w, 1, C.K); for (const [i, j] of [[3, 3], [w - 5, 3], [3, h - 5], [w - 5, h - 5]]) this.r(x + i, y + j, 2, 2, C.L); }
-  bar(y, tag, msg, right) { this.r(0, y, this.w, 20, C.R); let x = 8; if (tag) { const w = this.width(tag, 18) + 14; this.r(0, y, w, 20, C.L); this.text(tag, 7, y + 15, 18, C.K); x = w + 8; } this.text(msg, x, y + 15, 18, C.L, { max: this.w - x - (right ? this.width(right, 18) + 20 : 8) }); if (right) this.text(right, this.w - 8, y + 15, 18, C.L, { al: 'right' }); }
-  face(seed, x, y, s = 1, flip = false) {
-    const spr = cached(`f${seed}`, 48, 50, c => drawFace(c, seed));
-    if (!flip) this.c.drawImage(spr, x, y - 2 * s, 48 * s, 50 * s); else { this.c.save(); this.c.translate(x + 48 * s, y - 2 * s); this.c.scale(-1, 1); this.c.drawImage(spr, 0, 0, 48 * s, 50 * s); this.c.restore(); }
-  }
-  // Only the head, for bodies that wear something else. Every fighter gets the headband.
-  head(seed, x, y, s = 1) { const spr = cached(`h${seed}`, 48, 41, c => { drawFace(c, seed); c.clearRect(0, 39, 48, 2); c.clearRect(0, 33, 16, 8); c.clearRect(32, 33, 16, 8); c.fillStyle = C.R; c.fillRect(11, 15, 26, 3); c.fillStyle = '#d2453f'; c.fillRect(11, 15, 22, 1); c.fillStyle = C.R; c.fillRect(37, 16, 4, 2); c.fillRect(39, 18, 3, 6); }); this.c.drawImage(spr, Math.round(x), Math.round(y), Math.round(48 * s), Math.round(41 * s)); }
-  crowd(y, t = 0, up = 0) { for (let k = 0; k < 2; k++) for (let i = 0; i < 40; i++) { const x = i * 13 + (k ? 6 : 0) - 4, b = up ? Math.abs(Math.sin(t * 5 + i * 1.3 + k)) * 5 * up : 0, h = 10 + (i * 7 + k * 5) % 6 + b, f = k ? C.K : C.S; this.r(x, y - h + k * 6, 9, 40, f); this.r(x + 1, y - h - 5 + k * 6, 7, 7, f); if ((i * 5 + k) % 7 === 0) this.r(x + 3, y - h - 22 + k * 6, 2, 20, C.M); } }
+  big(s, x, y, sz, bands = SILVER, edge, max) { this.text(s, x, y, sz, C.L, { al: 'center', out: [sz > 60 ? 2.4 : 1.6, '#050506'], bands, max, deep: Math.min(5, sz / 16) }); }
+  grad(x, y, w, h, stops, across) { const g = this.c.createLinearGradient(x, y, across ? x + w : x, across ? y : y + h); stops.forEach(([p, z]) => g.addColorStop(p, z)); this.c.fillStyle = g; this.c.fillRect(x, y, w, h); }
+  // The basement, out of focus. warm adds the red or gold of a big moment.
+  back(tint = 'rgba(8,8,12,.45)') { const i = pic('blur.webp'); this.r(0, 0, this.w, this.h, '#120907'); if (i) { const k = Math.max(this.w / i.width, this.h / i.height), w = i.width * k, h = i.height * k; this.c.drawImage(i, (this.w - w) / 2, (this.h - h) / 2, w, h); } this.r(0, 0, this.w, this.h, tint); }
+  rays(cx, cy, col, t = 0) { const c = this.c; c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(cx, cy, 5, cx, cy, 300); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + t * .06; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + 420 * Math.cos(a), cy + 420 * Math.sin(a)); c.lineTo(cx + 420 * Math.cos(a + .17), cy + 420 * Math.sin(a + .17)); c.fill(); } c.restore(); }
+  pole(x, y, w, h) { this.grad(x, y, w, h, [[0, '#20262c'], [.12, '#6f7b86'], [.30, '#F4F8FB'], [.42, '#aeb8c1'], [.62, '#59646e'], [.80, '#2a3138'], [.92, '#8c5a48'], [1, '#1a1e22']], true); }
+  barPole(x, y, w, h = 10) { this.grad(x, y, w, h, [[0, '#6f7b86'], [.25, '#F4F8FB'], [.45, '#aeb8c1'], [.75, '#3a424a'], [1, '#15181b']]); }
+  plate(x, y, w, h, f = C.G) { const c = this.c, k = Math.min(5, h / 5); c.save(); c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + w, y); c.lineTo(x + w, y + h - k); c.lineTo(x + w - k, y + h); c.lineTo(x, y + h); c.lineTo(x, y + k); c.closePath(); c.fillStyle = f; c.globalAlpha = .93; c.fill(); c.globalAlpha = 1; c.clip(); this.grad(x, y, w, h, [[0, 'rgba(255,255,255,.22)'], [.48, 'rgba(255,255,255,.05)'], [.52, 'rgba(0,0,0,.12)'], [1, 'rgba(0,0,0,.38)']]); c.restore(); this.r(x + k, y, w - k, .8, 'rgba(255,255,255,.55)'); this.r(x, y + h - .8, w - k, .8, 'rgba(0,0,0,.8)'); }
+  // The lower third.
+  bar(y, tag, msg, right) { const c = this.c, w = this.w; this.grad(0, y, w, 20, [[0, '#C9231B'], [.5, '#9E120E'], [.52, '#7E0B09'], [1, '#5A0705']]); this.r(0, y, w, .8, '#FF8A70'); let x = 10; if (tag) { const tw = this.width(tag, 18) + 18; c.beginPath(); c.moveTo(0, y); c.lineTo(tw + 5, y); c.lineTo(tw - 3, y + 20); c.lineTo(0, y + 20); c.closePath(); const g = c.createLinearGradient(0, y, 0, y + 20); g.addColorStop(0, '#fff'); g.addColorStop(1, '#AEB6BE'); c.fillStyle = g; c.fill(); this.text(tag, 8, y + 15.6, 17, '#0b0b0d'); x = tw + 12; } this.text(msg, x, y + 15.6, 17, C.L, { max: w - x - (right ? this.width(right, 17) + 20 : 8) }); if (right) this.text(right, w - 8, y + 15.6, 17, C.Y, { al: 'right' }); }
+  // A head-and-shoulders picture in a square of 48*s.
+  face(seed, x, y, s = 1, flip = false) { const i = pic(`p${castOf(seed)}.webp`), d = 48 * s; if (!i) return; if (!flip) this.c.drawImage(i, x, y, d, d); else { this.c.save(); this.c.translate(x + d, y); this.c.scale(-1, 1); this.c.drawImage(i, 0, 0, d, d); this.c.restore(); } }
+  // Picture tube: faint scan lines and dark corners.
+  tube() { const W = this.cv.width, H = this.cv.height; this.c.drawImage(cached(`tube${W}x${H}`, W, H, c => { c.fillStyle = 'rgba(0,0,0,.13)'; for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1); const g = c.createRadialGradient(W / 2, H / 2, H * .55, W / 2, H / 2, W * .62); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }), 0, 0, this.w, this.h); }
 }
-const SKIN = [['#F0C7A2', '#C4936E'], ['#E3B48F', '#B57F5E'], ['#D9A47C', '#A8704F'], ['#C48A63', '#8C5A3F'], ['#9A6644', '#6d4429'], ['#6E4630', '#4b2d1d']];
-const HAIR = [['#2c1f19', '#58402f'], ['#1d1614', '#3f312c'], ['#4A3626', '#6d5139'], ['#8a5a2b', '#b07b42'], ['#8f8f8c', '#b9b9b4'], ['#7a2f1a', '#a14a2b'], ['#c9a35a', '#e2c483']];
-const SWEATER = [['#5d6a45', '#3b4430'], ['#7a2a24', '#4a1815'], ['#6B757E', '#343B42'], ['#3f4f66', '#263142'], ['#8a6a35', '#574220'], ['#4b3a55', '#2e2436']];
-const HAIRDO = ['bald', 'tall', 'big', 'short', 'bun', 'flat'];
-// The first pick in drawFace, so hands match faces.
-export const skinOf = seed => SKIN[((((seed * 2654435761 >>> 0) || 1) * 1664525 + 1013904223 >>> 0) >>> 12) % SKIN.length];
-function drawFace(c, seed) {
-  let n = (seed * 2654435761 >>> 0) || 1; const pick = a => { n = (n * 1664525 + 1013904223) >>> 0; return a[(n >>> 12) % a.length]; };
-  const [sk, sk2] = pick(SKIN), [hc, h2] = pick(HAIR), [sw, sw2] = pick(SWEATER), h = pick(HAIRDO), g = pick([0, 0, 1]), m = pick(['yell', 'grim', 'smirk']), st = pick([0, 0, 0, 1, 2]);
-  const q = (x, y, w, e, f) => { c.fillStyle = f; c.fillRect(x, y + 2, w, e); };
-  if (h === 'big') { q(8, 4, 32, 10, hc); q(5, 8, 38, 24, hc); } if (h === 'bun') { q(19, -2, 10, 7, hc); q(10, 5, 28, 14, hc); }
-  q(5, 39, 38, 9, sw2); q(8, 37, 32, 11, sw); for (let i = 8; i < 40; i += 4) q(i, 42, 2, 2, sw2);
-  q(18, 33, 12, 7, sk2); q(17, 37, 14, 2, sw2); q(12, 10, 24, 20, sk); q(13, 30, 22, 4, sk); q(16, 34, 16, 2, sk2); q(30, 12, 6, 18, sk2); q(29, 30, 6, 4, sk2); q(10, 19, 2, 7, sk2); q(36, 19, 2, 7, sk2);
-  if (h === 'bald') { q(14, 7, 20, 3, sk); q(16, 6, 14, 1, sk); q(17, 8, 5, 1, '#f6e6d2'); q(9, 15, 4, 9, hc); q(35, 15, 4, 9, hc); }
-  if (h === 'tall') { q(12, 1, 25, 11, hc); q(10, 5, 3, 14, hc); q(35, 5, 3, 14, hc); q(15, 0, 5, 2, hc); q(25, -2, 6, 3, hc); q(16, 3, 12, 1, h2); q(14, 6, 9, 1, h2); }
-  if (h === 'big') { q(8, 4, 32, 9, hc); q(5, 8, 7, 24, hc); q(36, 8, 7, 24, hc); q(12, 2, 22, 3, hc); q(12, 5, 16, 1, h2); q(7, 14, 1, 12, h2); }
-  if (h === 'short') { q(12, 5, 24, 7, hc); q(10, 8, 3, 10, hc); q(35, 8, 3, 10, hc); q(15, 6, 10, 1, h2); }
-  if (h === 'bun') { q(11, 6, 26, 6, hc); q(10, 9, 3, 11, hc); q(35, 9, 3, 11, hc); q(21, 0, 5, 1, h2); q(15, 7, 9, 1, h2); }
-  if (h === 'flat') { q(10, 2, 28, 9, hc); q(10, 8, 3, 9, hc); q(35, 8, 3, 9, hc); q(11, 2, 26, 1, h2); }
-  q(15, 17, 7, 2, hc); q(26, 17, 7, 2, hc); q(21, 18, 2, 2, hc); q(25, 18, 2, 2, hc);
-  q(16, 20, 6, 3, '#fff'); q(26, 20, 6, 3, '#fff'); q(19, 20, 2, 3, C.K); q(28, 20, 2, 3, C.K);
-  if (g) for (const x of [14, 25]) { q(x, 19, 9, 1, C.K); q(x, 24, 9, 1, C.K); q(x, 19, 1, 6, C.K); q(x + 9, 19, 1, 6, C.K); }
-  q(23, 21, 3, 6, sk2); q(22, 26, 5, 1, '#5e3a28'); if (st === 1) q(17, 27, 14, 2, hc); if (st === 2) { q(13, 28, 22, 7, hc); q(16, 35, 16, 2, hc); }
-  if (m === 'yell') { q(18, 29, 12, 4, '#3a0f0d'); q(18, 29, 12, 1, '#fff'); } else if (m === 'grim') { q(18, 30, 12, 1, '#4e2018'); q(18, 31, 1, 1, '#4e2018'); q(29, 31, 1, 1, '#4e2018'); } else { q(19, 31, 9, 1, '#4e2018'); q(28, 30, 2, 1, '#4e2018'); }
-}
-export const crushOf = t => t >= 9000 ? .9 : t >= 7000 ? .7 : t >= 4000 ? .45 : t > 0 ? .2 : 0;
+export const tier = t => t >= 9000 ? 4 : t >= 7000 ? 3 : t >= 4000 ? 2 : t > 0 ? 1 : 0;
+export { ART, CAST };
