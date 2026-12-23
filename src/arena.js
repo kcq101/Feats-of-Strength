@@ -1,7 +1,7 @@
 import * as N from './net.js'; import { Pix, C, SILVER, GOLD, fonts, crushOf } from './gfx.js'; import { sfx, unlock, say } from './sound.js'; import * as S from './sound.js';
 import { qrcode } from '../vendor/lib.js';
 import { STAGES, duelList, result, nameOf, winnerOf, standings, verdict, knockoutSize, awards, finalWins } from './game.js';
-const $ = s => document.querySelector(s), qs = new URLSearchParams(location.search), TV = qs.has('tv'), W = 480, H = 270, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = s => document.querySelector(s), qs = new URLSearchParams(location.search), TV = qs.has('tv'), QUIET = qs.has('quiet'), W = 480, H = 270, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const p = new Pix($('#screen'), W, H), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), num = n => Math.round(n).toLocaleString('en-US'), up = s => String(s || '').toUpperCase();
 let code = '', room = null, t0 = performance.now(), key = '', cues = new Set(), stop = null, lost = false, qr = null, fps = 0;
 const once = (id, f) => { if (!cues.has(id)) { cues.add(id); f(); } };
@@ -130,13 +130,13 @@ function frame(now) {
   if (qs.has('fps')) p.text(fps + ' FPS', 4, 264, 16, C.L, { f: 'V' });
 }
 function open(c) {
-  code = c; qr = null; stop?.(); history.replaceState(null, '', '?r=' + c + (TV ? '&tv=1' : '') + (qs.has('hub') ? '&hub=1' : '') + (qs.has('fps') ? '&fps' : ''));
+  code = c; qr = null; stop?.(); history.replaceState(null, '', '?r=' + c + (TV ? '&tv=1' : '') + (QUIET ? '&quiet=1' : '') + (qs.has('hub') ? '&hub=1' : '') + (qs.has('fps') ? '&fps' : ''));
   stop = N.watch(c, r => { const k = r ? r.state.phase + (r.state.duelId || '') + (r.state.startAt || '') : ''; if (r && !room) { t0 = performance.now(); cues.clear(); } room = r; if (k !== key) { if (key || r) { t0 = performance.now(); cues.clear(); } key = k; } $('#gate').hidden = !!r || TV || !!S.on; });
 }
 (async () => {
-  fit(); addEventListener('resize', fit); await fonts(); requestAnimationFrame(frame); if (TV) unlock(); const inp = $('#code'); inp.value = (qs.get('r') || '').toUpperCase(); $('#gate').hidden = TV;
+  fit(); addEventListener('resize', fit); await fonts(); requestAnimationFrame(frame); if (TV && !QUIET) unlock(); const inp = $('#code'); inp.value = (qs.get('r') || '').toUpperCase(); $('#gate').hidden = TV;
   const power = () => { const c = inp.value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return inp.focus(); unlock(); sfx.ok(); if (c !== code) open(c); $('#gate').hidden = true; };
-  $('#gate').onsubmit = e => { e.preventDefault(); power(); document.documentElement.requestFullscreen?.().catch(() => {}); }; addEventListener('pointerdown', () => unlock()); addEventListener('keydown', e => { if (e.key === 'f' && e.target !== inp) document.documentElement.requestFullscreen?.(); });
+  $('#gate').onsubmit = e => { e.preventDefault(); power(); document.documentElement.requestFullscreen?.().catch(() => {}); }; addEventListener('pointerdown', () => QUIET || unlock()); addEventListener('keydown', e => { if (e.key === 'f' && e.target !== inp) document.documentElement.requestFullscreen?.(); });
   try { await N.connect(); N.onOnline(v => { clearTimeout(open.l); if (v) lost = false; else open.l = setTimeout(() => lost = true, 4000); }); if (inp.value.length === 4) open(inp.value); } catch (e) { $('#msg').textContent = e.message; }
 })();
 window.arena = { get room() { return room; }, skip: s => { t0 -= s * 1000; } };

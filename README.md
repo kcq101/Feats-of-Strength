@@ -4,6 +4,7 @@ The Beer Chop Championship. A Festivus arcade tournament for 2 to 12 friends in 
 
 - `feats/host/` runs the show. `feats/player/` is a fighter's phone. `feats/arena/` is the television. `feats/lab/` tests motion sensors.
 - Host: open the arena, share the code, wait for gold lamps, hold the red button.
+- No television needed: every phone shows the arena, silently, between chops.
 - Television: tap **Cast to TV** on the host desk, then type the four letters the TV shows. Or open the arena link on a laptop and cast the tab.
 
 ## How it works
