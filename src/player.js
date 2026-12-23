@@ -1,7 +1,7 @@
-import * as N from './net.js'; import { $, h, up, num, toast, store, oops } from './ui.js'; import { launch, autoReveal } from './desk.js'; import { Pix, C, SILVER, GOLD, fonts, crushOf } from './gfx.js'; import { sfx, unlock } from './sound.js';
-import { sensors, findChop, findSwipe, learn, agrees, score, LINE, T } from './motion.js'; import { nickname, STAGES, result, standings, nameOf, verdict, awards, winnerOf, WINDOW_MS } from './game.js';
+import * as N from './net.js'; import { $, h, up, num, toast, store, oops } from './ui.js'; import { launch, autoReveal } from './desk.js'; import { Pix, C, SILVER, GOLD, fonts, crushOf } from './gfx.js'; import { scene, room as dojo, lesson, film, handAt, TOP, CAN, REPLAY } from './dojo.js'; import { sfx, unlock } from './sound.js';
+import { sensors, findChop, findSwipe, raised, turned, learn, agrees, score, LINE } from './motion.js'; import { nickname, STAGES, result, standings, nameOf, verdict, awards, winnerOf, WINDOW_MS } from './game.js';
 const app = $('#app'), qs = new URLSearchParams(location.search), device = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'other';
-let code = '', room = null, stop, unpresence, screen = '', draft = null, profile = store.get('profile'), control = profile?.control || 'motion', live = false, chopping = '', wake, ballot = {};
+let code = '', room = null, stop, unpresence, screen = '', draft = null, profile = store.get('profile'), control = profile?.control || 'motion', live = false, solo = false, chopping = '', wake, ballot = {};
 const mine = () => room?.players?.[N.me()], buzz = x => { try { navigator.vibrate?.(x); } catch { /* unsupported */ } }, sleep = ms => new Promise(r => setTimeout(r, ms));
 const show = (name, ...kids) => { screen = name; app.replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); };
 const portrait = (seed, s = 4) => { const c = h('canvas', { ariaLabel: 'Your fighter', style: `width:${48 * s}px;margin:0 auto` }), p = new Pix(c, 48, 48); p.face(seed, 0, 0, 1); return c; };
@@ -10,10 +10,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function askCode(msg) {
   const i = h('input.code', { maxLength: 4, placeholder: 'CODE', ariaLabel: 'Room code', autocomplete: 'off', autocapitalize: 'characters', oninput: () => { i.value = up(i.value).replace(/[^A-Z]/g, ''); if (i.value.length === 4) enter(i.value); } });
-  show('code', h('div.grow'), h('h1.c', {}, 'Feats of Strength'), h('p.v.c', {}, msg || 'INSERT CODE'), i, h('div.grow'), h('p.v.c', {}, 'The code is on the television.')); if (matchMedia('(pointer:fine)').matches) i.focus();
+  solo = false; show('code', h('h1.c', {}, 'Feats of Strength'), lesson(store.get('face') || 7), h('p.c', {}, 'Karate-chop a full beer can. Your phone is your hand.'), h('p.v.c.y', {}, msg || 'INSERT CODE'), i, h('p.v.c', {}, "The code is on the host's screen."), h('div.grow'), h('button.btn.m', { onclick: alone }, 'No code? Practice alone')); if (matchMedia('(pointer:fine)').matches) i.focus();
 }
+function alone() { solo = true; const face = store.get('face') || 1 + Math.floor(Math.random() * 1e6); store.set('face', face); draft = { name: 'You', face }; safety(); }
 async function enter(c) {
-  try { const r = await N.peek(c); if (!r) return askCode(`NO ARENA CALLED ${c}`); const was = r.players?.[N.me()]; if (!was && r.state.phase !== 'lobby') return askCode('THAT TOURNAMENT HAS BEGUN'); code = c; history.replaceState(null, '', '?r=' + c); draft = was ? { ...was } : { name: store.get('name') || '', nickname: nickname(), face: 1 + Math.floor(Math.random() * 1e6), grievance: '' }; follow(); if (was) { unpresence?.(); unpresence = N.presence(code); } was?.ready && profile ? back() : fighter(); } catch (e) { oops(e); }
+  try { const r = await N.peek(c); if (!r) return askCode(`NO ARENA CALLED ${c}`); const was = r.players?.[N.me()]; if (!was && r.state.phase !== 'lobby') return askCode('THAT TOURNAMENT HAS BEGUN'); code = c; history.replaceState(null, '', '?r=' + c); solo = false; draft = was ? { ...was } : { name: store.get('name') || '', nickname: nickname(), face: 1 + Math.floor(Math.random() * 1e6), grievance: '' }; follow(); if (was) { unpresence?.(); unpresence = N.presence(code); } was?.ready && profile ? back() : fighter(); } catch (e) { oops(e); }
 }
 function follow() { stop?.(); let had = false; stop = N.watch(code, r => { if (!r && had) { live = false; room = null; showArena(); $('#full').hidden = true; return over(); } if (r) had = true; const was = mine(); room = r; if (was && r && !mine()) { live = false; showArena(); return askCode('THE HOST REMOVED YOU'); } if (live) update(); if (r) autoReveal(code, () => room); }); }
 const over = () => show('over', h('div.grow'), h('h1.c', {}, 'Until next Festivus'), h('p.v.c', {}, 'The arena has closed.'), h('div.grow'), h('button.btn.m', { onclick: () => { location.href = location.pathname; } }, 'Join another'));
@@ -27,46 +28,59 @@ function fighter() {
 }
 function safety() {
   const li = t => h('li.row', {}, h('span.lamp.on'), h('span', {}, t));
-  show('safety', h('h1', {}, 'Before you chop'), h('ul.grow', {}, li('Stand clear of people, pets, lamps and furniture.'), li('Wrap your fingers around the phone. Long edge down, screen facing sideways.'), li('Strike only air. Never a can, a table or a friend.'), li('Bring it down with control and stop at your waist. Harder does not score more.')), h('p.v', {}, 'The next tap asks for your motion sensors.'),
+  show('safety', h('h1', {}, 'Before you chop'), h('ul.grow', {}, li('Stand clear of people, pets, lamps and furniture.'), li('Wrap your fingers around the phone. Long edge down, screen facing sideways.'), li('The can, the 2x4 and the cinderblocks are on the screen. Your hand strikes only air.'), li('Chop down with control and stop at your waist. Harder does not score more.')), h('p.v', {}, 'The next tap asks for your motion sensors.'),
     h('button.btn', { onclick: async e => { e.target.disabled = true; unlock(); awake(); const r = await sensors.request(); if (r === 'ok') { control = 'motion'; practice(); } else noMotion(r); } }, 'I have space'), h('button.btn.m', { onclick: () => { unlock(); awake(); control = 'touch'; practice(); } }, 'Use my thumb instead'));
 }
 const noMotion = r => show('nomotion', h('h1', {}, 'No motion? No problem.'), h('p', {}, r === 'denied' ? 'Motion access was refused, so you will fight in the Thumb Division. Same bracket, same glory.' : 'This device is not reporting motion, so you will fight in the Thumb Division.'), h('p.v', {}, 'If you opened this inside another app, open it in Safari or Chrome instead.'), h('div.grow'), h('button.btn', { onclick: () => { control = 'touch'; practice(); } }, 'Fight by thumb'), h('button.btn.m', { onclick: safety }, 'Try motion again'));
 
-// ---- The chop screen. beat is on this phone's own clock, so delay cannot change a score.
+// ---- The chop screen. Everything is measured on this phone, so delay cannot change a score.
 let pix, pts = [], pad = null;
 const full = $('#full'); full.addEventListener('pointerdown', e => { pad = e.pointerId; touch(e, true); }); full.addEventListener('pointermove', e => { if (e.pointerId === pad) for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) touch(x); }); for (const k of ['pointerup', 'pointercancel']) full.addEventListener(k, e => { if (e.pointerId === pad) { touch(e); pad = null; } });
 function touch(e, first) { if (first) pts = []; const now = performance.now(), t = Math.abs(e.timeStamp - now) < 500 ? e.timeStamp : now; if (pts.length && t <= pts.at(-1).t) return; pts.push({ t, x: e.clientX / innerHeight, y: e.clientY / innerHeight }); if (pts.length > 600) pts.shift(); }
-async function chopAt(beat, tag, foot) {
-  window.__hook?.(beat); frame.hidden = true; full.hidden = false; pts = []; pix ||= new Pix($('#pad'), 135, 292); const H = Math.round(135 * innerHeight / innerWidth); pix.size(135, Math.min(320, Math.max(200, H))); const hh = pix.h, cues = new Set(), once = (k, f) => { if (!cues.has(k)) { cues.add(k); f(); } }, thumb = control === 'touch';
-  while (performance.now() < beat + (thumb ? 900 : 950)) {
-    const left = (beat - performance.now()) / 1000, n = Math.ceil(left), p = pix; p.r(0, 0, 135, hh, C.K); p.dith('ph', 0, 0, 135, hh, C.K, '#4a1311', (x, y) => .8 * y);
-    const lane = Math.round(hh * LINE), top = Math.round(hh * .1); p.pole(60, thumb ? 0 : -hh + Math.min(1, Math.max(0, 1 - left / 3)) * (lane - 12 + 0), 15, thumb ? lane : hh); p.can(17, lane - 6, 100, 40);
-    if (thumb) { const q = pad !== null && pts.length ? pts.at(-1).y * hh : top + 20; p.r(47, q - 14, 40, 26, '#D9A47C'); p.r(47, q + 8, 40, 4, '#A8704F'); p.r(53, q - 26, 28, 13, C.M); p.r(0, lane - 8, 135, 1, C.Y); if (pad === null && left > 0) p.text('HOLD THE HAND', 67, top + 52, 20, C.L, { al: 'center', out: [1, C.K] }); }
-    if (left > 3) p.text('GET SET', 67, hh * .46, 44, C.L, { al: 'center', out: [3, C.K], bands: SILVER, max: 126 }); else if (left > 0) { once('b' + n, () => { sfx.beat(); buzz(25); }); p.big(n, 67, hh * .52, 110); }
-    else { once('go', () => buzz(60)); if (left > -.1) p.r(0, 0, 135, hh, C.R); p.text('CHOP', 67, hh * .46, 76, C.L, { al: 'center', out: [3, C.K], sh: [4, C.R], bands: SILVER, max: 128 }); }
-    p.r(0, 0, 135, 22, C.K); p.text(tag, 67, 16, 16, C.Y, { al: 'center', max: 130 }); p.r(0, hh - 26, 135, 26, C.K); p.text(foot || (thumb ? 'SWIPE DOWN. STOP ON THE CAN.' : left > 0 ? 'GRIP FIRM. ARM UP. HOLD.' : 'STOP AT THE WAIST'), 67, hh - 9, 16, C.L, { al: 'center', f: 'V', max: 131 }); await new Promise(requestAnimationFrame);
+async function chopNow(tag, limit) {
+  const start = performance.now(); window.__hook?.(start); frame.hidden = true; full.hidden = false; pts = []; pix ||= new Pix($('#pad'), 135, 292); const p = pix; p.size(135, Math.min(320, Math.max(200, Math.round(135 * innerHeight / innerWidth)))); const hh = p.h, thumb = control === 'touch', face = draft?.face || 1;
+  // The can is drawn where the thumb must stop, so the plank and blocks hang below it.
+  const lane = Math.round(hh * LINE), floor = lane - TOP + CAN.h - 4, known = !!profile?.curve; let ready = 0, hit = 0, crush = 0, chop = null, done = false;
+  const read = () => thumb ? findSwipe(pts) : findChop(sensors.buf, ready - 100, profile?.axis || null, profile?.peak || 0), damage = c => known ? Math.max(.2, crushOf(score(c, profile).total)) : .7;
+  for (let now; (now = performance.now()) < (hit ? hit + 1900 : start + limit);) {
+    const t = now / 1000, since = hit ? (now - hit) / 1000 : null;
+    if (!ready && !hit && (thumb ? pad !== null && pts.length && pts[0].y < .5 && now - pts[0].t > 400 : raised(sensors.buf, start))) { ready = now; sfx.go(); buzz(60); }
+    // In practice the direction is not known yet, so wait a moment in case that was only the arm going up.
+    if (!hit && (ready || thumb)) { const c = read(); if (c && now > (known || thumb ? c.impact : c.end + 220)) { chop = c; hit = now; crush = damage(c); sfx.kiai(); sfx.crush(crush); sfx.fizz(crush); buzz([40, 30, 90]); } }
+    if (hit && !done && now > hit + 600) { done = true; chop = read() || chop; crush = damage(chop); }
+    p.c.save(); if (hit && since < .3) p.c.translate([4, -3, 2, -2][Math.floor(since * 24) % 4], [-2, 4, -2, 1][Math.floor(since * 24) % 4]); dojo(p, floor);
+    const y = pad !== null && pts.length ? Math.min(1, Math.max(0, (pts.at(-1).y - .15) / (LINE - .15))) : 0, a = handAt(1), b = handAt(2);
+    scene(p, 67, floor, 1, { face, t, half: 74, swing: hit ? 1 + Math.min(1, since / .06) : ready || thumb ? 1 : Math.min(1, turned(sensors.buf, start) / 80), crush: hit && since > .05 ? crush : 0, snap: crush >= .9 && hit ? Math.min(1, since * 6) : 0, since, hand: thumb && !hit ? [a[0] + (b[0] - a[0]) * y, a[1] + (b[1] - a[1]) * y] : null }); p.c.restore();
+    if (hit) { if (since > .12) p.text('HI-YA!', 67, 74, 52, C.L, { al: 'center', out: [2, C.K], sh: [3, C.R], bands: GOLD, max: 124 }); }
+    else if (ready) p.text('CHOP', 67, 82, 72, C.L, { al: 'center', out: [3, C.K], sh: [4, C.R], bands: SILVER, max: 128 }); else p.big(thumb ? 'HOLD HERE' : 'ARM UP', 67, 70, 42, SILVER, C.O, 126);
+    p.r(0, 0, 135, 22, C.K); p.text(tag, 67, 16, 16, C.Y, { al: 'center', max: 130 }); p.r(0, hh - 26, 135, 26, C.K); p.text(hit ? 'STOP AT THE WAIST' : ready ? 'WHEN YOU ARE READY' : thumb ? 'SWIPE TO THE CAN' : 'HOLD IT STILL', 67, hh - 9, 16, C.L, { al: 'center', f: 'V', max: 131 }); await new Promise(requestAnimationFrame);
   }
-  const c = thumb ? findSwipe(pts, beat) : findChop(sensors.buf, beat, profile?.axis || null, profile?.peak || 0); if (c) { c.offset = c.impact - beat; sfx.crush(.5); buzz([40, 30, 90]); } return c;
+  return chop;
 }
 async function practice() {
-  profile = null; const good = []; let tries = 0, note = control === 'touch' ? 'Hold the hand at the top, then swipe down so you land on the can as it says CHOP.' : 'Raise your arm on 3, hold, and chop so you stop as it says CHOP.';
+  profile = null; const good = []; let tries = 0, note = control === 'touch' ? 'Hold the hand at the top for a moment. When you are ready, swipe down and stop on the can.' : 'Raise your arm and hold it still. When the phone says CHOP, take your time, then chop straight down and stop at your waist.';
   while (good.length < 3) {
     if (tries >= 6 && control === 'motion') return show('touchoffer', h('h1', {}, 'The sensors are confused'), h('p', {}, 'Your phone is not reporting a clear chop. You can fight by thumb, or try again.'), h('div.grow'), h('button.btn', { onclick: () => { control = 'touch'; practice(); } }, 'Fight by thumb'), h('button.btn.m', { onclick: practice }, 'Try again'));
-    await new Promise(ok => show('practice', h('h1', {}, `Practice ${good.length + 1} of 3`), h('p', {}, note), cans(good.length), h('div.grow'), h('button.btn', { onclick: ok }, 'Ready')));
-    if (control === 'motion') { show('still', h('div.grow'), h('h1.c', {}, 'Hold still'), h('p.v.c', {}, 'Long edge down. Screen sideways.'), h('div.grow')); const t0 = performance.now(); while (!sensors.still() && performance.now() - t0 < 4000) await sleep(80); }
-    const c = await chopAt(performance.now() + 4200, 'PRACTICE'); full.hidden = true; tries++;
-    if (!c) note = control === 'touch' ? 'No swipe found. Start at the top and go straight down.' : 'No chop found. Swing from the elbow, a little quicker, right on the beat.';
-    else if (good.length && !agrees(good[0], c)) note = 'That went a different way. Same grip, same swing each time.';
-    else { good.push(c); note = Math.abs(c.offset) < 90 ? 'On the beat. Do that again.' : c.offset > 0 ? 'A touch late. Again.' : 'A touch early. Again.'; }
+    await new Promise(ok => show('practice', h('h1', {}, `Practice chop ${good.length + 1} of 3`), h('p', {}, note), lesson(draft.face), h('div.grow'), h('button.btn', { onclick: ok }, 'Ready')));
+    const c = await chopNow('PRACTICE', 16000); full.hidden = true; tries++;
+    if (!c) note = control === 'touch' ? 'No swipe found. Start at the top and go straight down.' : 'No chop found. Raise your arm, hold it still for a second, then chop a little quicker.';
+    else if (good.length && !agrees(good[0], c)) { if (c.peak > good[0].peak) good.splice(0, 9, c); note = 'That went a different way. Same grip, same swing each time.'; }
+    else { good.push(c); note = c.shake < 45 ? 'Steady, then fast. Do that again.' : 'Good chop. Hold still a moment longer before the next one.'; }
   }
-  profile = { ...learn(good), control }; const best = Math.max(...good.map(c => score(c, profile, c.impact - c.offset).total)); store.set('profile', profile);
+  profile = { ...learn(good), control }; const best = Math.max(...good.map(c => score(c, profile).total)); store.set('profile', profile); if (!code || solo) return bout();
   try { await N.saveMe(code, { ready: true, control, practice: best }); } catch (e) { oops(e); } show('done', h('div.grow'), h('p.v.c', {}, 'BEST PRACTICE CHOP'), h('h1.c.y', { style: 'font-size:88px' }, num(best)), h('p.c', {}, 'Harder will not beat it. Cleaner will.'), h('div.grow'), h('button.btn', { onclick: enterLocker }, 'To the locker room'));
 }
-const cans = n => { const c = h('canvas', { style: 'width:100%' }), p = new Pix(c, 135, 30); for (let i = 0; i < 3; i++) p.can(3 + i * 45, 6, 38, 18, i < n ? .7 : 0); return c; };
+// The can as the chop left it.
+const aftermath = (total, face) => film((p, t) => scene(p, 100, 170, 1, { face, t, since: t + .05, crush: crushOf(total), snap: total >= 9000 ? 1 : 0, mood: total >= 7000 ? 'cheer' : 'sore' }));
+// Practice without a tournament.
+async function bout() {
+  const c = await chopNow('SOLO', 20000); full.hidden = true; const r = score(c, profile), best = Math.max(r.total, store.get('best') || 0); store.set('best', best);
+  show('solo', aftermath(r.total, draft.face), h('h1.c.y', { style: 'font-size:88px' }, num(r.total)), h('h2.c', {}, c ? verdict(r.total).join(' ') : 'No chop detected'), c && h('p.v.c', {}, `FOCUS ${r.timing} / CONTROL ${r.control} / FORM ${r.form} / BLADE ${r.blade}`), h('p.v.c', {}, `YOUR BEST: ${num(best)}`), h('div.grow'), h('button.btn', { onclick: bout }, 'Chop another'), h('button.btn.m', { onclick: () => { location.href = location.pathname; } }, 'Join a tournament'));
+}
 function back() { show('back', h('div.grow'), portrait(draft.face), h('h1.c', {}, `Welcome back, ${draft.name}`), h('div.grow'), h('button.btn', { onclick: async () => { unlock(); awake(); if (profile.control === 'motion' && await sensors.request() !== 'ok') { toast('No motion. Switching to thumb.'); control = 'touch'; return practice(); } control = profile.control; enterLocker(); } }, 'Return to the arena'), h('button.btn.m', { onclick: safety }, 'Practice again')); }
 function enterLocker() { live = true; awake(); update(); }
 // The arena, silent, at the top of the phone. It lives outside #app so redrawing the page never restarts it.
-const frame = $('#show'), watching = () => live && store.get('watch') !== false, REVEAL_S = 5.2;
+const frame = $('#show'), watching = () => live && store.get('watch') !== false, REVEAL_S = REPLAY.each;
 function showArena() { const on = watching() && !!room; if (on && !frame.src.includes('r=' + code)) frame.src = `../arena/?tv=1&quiet=1&r=${code}`; frame.hidden = !on; if (!on && frame.src && !live) frame.removeAttribute('src'); }
 const watchButton = () => h('button.btn.m', { onclick: () => { store.set('watch', !watching()); update(); } }, watching() ? 'Hide the show' : 'Watch the show here');
 let phaseKey = '', phaseAt = 0, later;
@@ -74,8 +88,8 @@ let phaseKey = '', phaseAt = 0, later;
 // ---- Tournament: draw whatever the room says.
 const doneKey = s => code + s.duelId + s.startAt;
 async function fight(s) {
-  const k = doneKey(s); if (chopping || store.get('done') === k) return; chopping = k; let left = s.startAt - N.serverNow(); if (left < -(WINDOW_MS - 9000)) { chopping = ''; return; } if (left < 3600) left = 4600;   // late news: a fresh, full countdown
-  const beat = performance.now() + left, d = room.duels[s.duelId], foe = d.a === N.me() ? d.b : d.a, c = await chopAt(beat, foe ? 'VS ' + up(nameOf(room, foe)) : 'VS THE POLE'); const r = score(c, profile, beat); store.set('done', k); show('sent', h('div.grow'), h('h1.c', {}, c ? 'Chop recorded' : 'No chop detected'), h('p.v.c', {}, 'WATCH THE ARENA'), h('div.grow')); full.hidden = true;
+  const k = doneKey(s); if (chopping || store.get('done') === k) return; chopping = k; const left = s.startAt + WINDOW_MS - 3500 - N.serverNow(); if (left < 5000) { chopping = ''; return; }
+  const d = room.duels[s.duelId], foe = d.a === N.me() ? d.b : d.a, c = await chopNow(foe ? 'VS ' + up(nameOf(room, foe)) : 'VS THE POLE', Math.min(24000, left)); const r = score(c, profile); store.set('done', k); show('sent', h('div.grow'), h('h1.c', {}, c ? 'Chop recorded' : 'No chop detected'), h('p.v.c', {}, 'WATCH THE ARENA'), h('div.grow')); full.hidden = true;
   for (let i = 0; i < 12; i++) try { await N.sendResult(code, s.duelId, r); break; } catch { if (result(room, s.duelId, N.me()) || room?.state.phase !== 'armed') break; await sleep(700); } chopping = ''; update();
 }
 function update() {
@@ -85,14 +99,14 @@ function update() {
   if (s.phase === 'voting') return ballotBox(desk);
   if (s.phase === 'ceremony') { const champ = s.championUid === me, a = awards(room).filter(x => x.uid === me); return show('end', h('div.grow'), portrait(q.face), h('h1.c' + (champ ? '.y' : ''), {}, champ ? 'Festivus champion' : 'You were there'), ...a.map(x => h('div.plate.c', {}, h('h2.y', {}, x.name), h('p.v', { style: 'color:var(--L)' }, x.why))), !champ && !a.length && h('p.v.c', {}, 'The committee has nothing for you.'), h('div.grow'), desk); }
   // Hold back the score until the arena has shown it.
-  const since = (performance.now() - phaseAt) / 1000, scoreAt = (d?.a === me ? 0 : REVEAL_S) + 3.4, wonAt = REVEAL_S * (d?.b ? 2 : 1) + .3; clearTimeout(later); if (s.phase === 'reveal' && inIt && since < wonAt) later = setTimeout(update, ((since < scoreAt ? scoreAt : wonAt) - since) * 1000 + 30);
-  if (s.phase === 'reveal' && inIt && got && since < scoreAt) return show('judges', h('div.grow'), h('h1.c', {}, 'The judges are ready'), h('p.v.c', {}, 'WATCH THE ARENA'), h('div.grow'), watchButton(), desk);
-  if (s.phase === 'reveal' && inIt && got) { const v = verdict(got.total), c = h('canvas', { style: 'width:100%' }), p = new Pix(c, 135, 64); p.can(17, 12, 100, 44, crushOf(got.total)); const won = winnerOf(room, d) === me;
-    out.push(h('p.v.c', {}, 'YOUR CHOP'), !watching() && c, h('h1.c.y', { style: 'font-size:96px' }, num(got.total)), h('h2.c', {}, v[1]), h('p.v.c', {}, `TIMING ${got.timing} / CONTROL ${got.control}`), h('p.v.c', { style: 'margin-top:-10px' }, `FORM ${got.form} / BLADE ${got.blade}`), d.b && since >= wonAt && h('p.c', {}, won ? 'You win the duel.' : 'Your opponent takes it.')); return show('result', h('div.grow'), ...out, h('div.grow'), watchButton(), desk); }
+  const since = (performance.now() - phaseAt) / 1000, scoreAt = (d?.a === me ? 0 : REVEAL_S) + REPLAY.total + .2, wonAt = REVEAL_S * (d?.b ? 2 : 1) + .3; clearTimeout(later); if (s.phase === 'reveal' && inIt && since < wonAt) later = setTimeout(update, ((since < scoreAt ? scoreAt : wonAt) - since) * 1000 + 30);
+  if (s.phase === 'reveal' && inIt && got && since < scoreAt) return show('judges', h('div.grow'), h('h1.c', {}, 'Roll the replay'), h('p.v.c', {}, 'WATCH THE ARENA'), h('div.grow'), watchButton(), desk);
+  if (s.phase === 'reveal' && inIt && got) { const v = verdict(got.total), c = aftermath(got.total, q.face), won = winnerOf(room, d) === me;
+    out.push(h('p.v.c', {}, 'YOUR CHOP'), !watching() && c, h('h1.c.y', { style: 'font-size:96px' }, num(got.total)), h('h2.c', {}, v[1]), h('p.v.c', {}, `FOCUS ${got.timing} / CONTROL ${got.control}`), h('p.v.c', { style: 'margin-top:-10px' }, `FORM ${got.form} / BLADE ${got.blade}`), d.b && since >= wonAt && h('p.c', {}, won ? 'You win the duel.' : 'Your opponent takes it.')); return show('result', h('div.grow'), ...out, h('div.grow'), watchButton(), desk); }
   const plate = h('div.plate.c', {}, h('h2', {}, q.name), h('p.y', {}, q.nickname || '')), msg = s.phase === 'lobby' ? ['Locker room', 'Waiting for the host to begin.'] : s.phase === 'intro' && inIt ? null : s.phase === 'standings' ? ['Standings', rank ? `You are ranked ${rank} of ${standings(room).length}.` : ''] : s.phase === 'armed' && inIt ? ['Chop recorded', 'Watch the arena.'] : ['Locker room', d ? `${nameOf(room, d.a)} ${d.b ? 'v ' + nameOf(room, d.b) : 'v The Pole'}` : ''];
   if (!msg) out.push(h('div.c', { style: 'background:var(--R);padding:16px 6px;font-size:64px;line-height:.9' }, "YOU'RE UP"), h('p.c', {}, d.b ? `Against ${nameOf(room, d.a === me ? d.b : d.a)}.` : 'Against The Pole.'), h('p.v.c.y', {}, STAGES[d.stage]), h('p.v.c', {}, control === 'touch' ? 'Thumb ready.' : 'Find some room. Grip your phone.')); else out.push(h('h1.c', {}, msg[0]), h('p.c', {}, msg[1]), rank > 0 && s.phase !== 'standings' && h('p.v.c', {}, `RANK ${rank}`));
   if (screen !== 'up' && !msg) { buzz([80, 60, 80]); sfx.win(); } show(msg ? 'locker' : 'up', !watching() && portrait(q.face, 3), plate, ...out, h('div.grow'), s.phase === 'lobby' && h('button.btn.m', { onclick: () => { live = false; showArena(); safety(); } }, 'Practice again'), watchButton(), desk);
 }
 function ballotBox(desk) { const list = (key, name) => [h('h2', {}, room.meta.awards?.[key] || name), h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px' }, Object.entries(room.players).filter(([u]) => u !== N.me()).map(([u, q]) => { const on = (ballot[key] || room.votes?.[key]?.[N.me()]) === u; return h('button.btn.m', { ariaPressed: on, style: on ? 'background:var(--O);color:#000' : '', onclick: async () => { try { await N.vote(code, key, u); ballot[key] = u; update(); } catch (e) { oops(e); } } }, q.name); }))]; show('vote', h('h1', {}, 'Cast your votes'), ...list('people', "The People's Champion"), ...list('drama', 'Most Dramatic Performance'), h('div.grow'), desk); }
-(async () => { await fonts(); try { await N.connect(); const c = up(qs.get('r')).replace(/[^A-Z]/g, ''); c.length === 4 ? enter(c) : askCode(); } catch (e) { show('err', h('h1', {}, 'Feats of Strength'), h('p', {}, e.message)); } })();
+(async () => { await fonts(); if (qs.has('solo')) return alone(); try { await N.connect(); const c = up(qs.get('r')).replace(/[^A-Z]/g, ''); c.length === 4 ? enter(c) : askCode(); } catch (e) { show('err', h('h1', {}, 'Feats of Strength'), h('p', {}, e.message)); } })();
 window.player = { sensors, get profile() { return profile; }, get screen() { return screen; } };

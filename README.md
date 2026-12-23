@@ -10,7 +10,7 @@ The Beer Chop Championship. A Festivus arcade tournament for 2 to 12 friends in 
 ## How it works
 - Plain JavaScript modules, no build step. Firebase, PeerJS and the QR generator are bundled once in `vendor/lib.js` (`npm run vendor`).
 - `src/game.js` tournament logic. `src/motion.js` chop detection and scoring. `src/net.js` all Firebase calls. `src/arena.js`, `player.js`, `host.js` the screens. `src/gfx.js` pixel art, `src/sound.js` generated sound. `src/tv.js` casting through Duck Dash's shared receiver.
-- Each phone scores its own chop against its own countdown, so network delay cannot change a score.
+- There is no countdown. A fighter raises an arm, holds it until the phone cues them, then chops when ready. Each phone scores its own chop, so network delay cannot change a score.
 - `database.rules.json` must be published in the Firebase console. `src/config.js` holds the public web config.
 
 ## Tests

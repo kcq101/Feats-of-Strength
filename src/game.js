@@ -1,7 +1,7 @@
 // Tournament logic. Pure functions of the room record: no network, no drawing.
 export const STAGES = { q1: 'QUALIFYING ROUND 1', q2: 'QUALIFYING ROUND 2', semi: 'SEMIFINAL', final: 'THE FINAL' };
-export const WINDOW_MS = 30000;   // how long the rules accept a score after the beat
-export const LEAD_MS = 7000;      // from the host's press to the beat
+export const WINDOW_MS = 30000;   // how long the rules accept a score after the start
+export const LEAD_MS = 2500;      // the rules want a start time slightly ahead of the host's press
 export const WEIGHTS = { timing: 35, control: 30, form: 20, blade: 15 };
 export const DEFAULT_AWARDS = {
   consistent: 'Most Consistent Chop', people: "The People's Champion", drama: 'Most Dramatic Performance',
@@ -17,7 +17,7 @@ export const duelList = (room, stage) => Object.entries(room.duels || {}).map(([
 export const result = (room, duelId, uid) => room.results?.[duelId]?.[uid] || null;
 export const nameOf = (room, uid) => room.players?.[uid]?.name || 'GONE';
 
-// Higher total wins; a tie goes to the chop closest to the beat.
+// Higher total wins; a tie goes to the chop made with the steadier arm.
 export function winnerOf(room, d) {
   if (!d.b) return d.a;
   const a = result(room, d.id, d.a), b = result(room, d.id, d.b);
@@ -85,7 +85,7 @@ export function nextStep(room) {
       if (ids.length < 2) return { label: 'WAITING FOR FIGHTERS', disabled: true, says: 'Two ready fighters are needed to begin.' };
       return { label: `BEGIN WITH ${ids.length} FIGHTERS`, hold: true, says: 'The arena is showing the room code.', run: rng => { const q = drawRound1(ids, rng); return go('intro', { duelId: first(q) }, q); } };
     }
-    case 'intro': return { label: 'START THE COUNTDOWN', hold: true, arm: true, says: `The arena is introducing ${nameOf(room, d.a)}${d.b ? ' and ' + nameOf(room, d.b) : ', who faces The Pole alone'}.`, run: () => go('armed') };
+    case 'intro': return { label: 'BEGIN THE DUEL', hold: true, arm: true, says: `The arena is introducing ${nameOf(room, d.a)}${d.b ? ' and ' + nameOf(room, d.b) : ', who faces The Pole alone'}.`, run: () => go('armed') };
     case 'armed': return { label: 'REVEAL NOW', hold: true, auto: duelDone(room, d), says: 'Fighters are chopping. The reveal is automatic once both scores land.', run: () => go('reveal') };
     case 'reveal': {
       const list = duelList(room, d.stage), next = list[list.findIndex(x => x.id === d.id) + 1];

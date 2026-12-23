@@ -45,7 +45,7 @@ export async function advance(code, room) {
   if (st.close) return F.remove(R('rooms/' + code));
   const { state, duels } = st.run(), up = {};
   for (const [id, d] of Object.entries(duels)) up['duels/' + id] = d;
-  up.state = { ...state, updatedAt: ts(), ...(st.arm ? { startAt: Math.round(serverNow() + (local && +localStorage.lead || LEAD_MS)) } : {}) };
+  up.state = { ...state, updatedAt: ts(), ...(st.arm ? { startAt: Math.round(serverNow() + LEAD_MS) } : {}) };
   return F.update(R('rooms/' + code), up);
 }
 export async function replay(code, room) {

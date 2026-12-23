@@ -3,12 +3,14 @@ export const C = { K: '#0B0B0D', G: '#343B42', M: '#6B757E', A: '#A9B2BA', L: '#
 export const SILVER = [C.L, C.L, C.L, C.A, C.A, C.M, C.L, C.A, C.M, C.G], GOLD = [C.L, C.Y, C.Y, C.O, C.Y, C.O, C.O];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const cache = new Map();
-function cached(key, w, h, draw) {
+export function cached(key, w, h, draw) {
   let c = cache.get(key); if (c) return c;
   if (cache.size > 600) for (const k of [...cache.keys()].slice(0, 200)) cache.delete(k);
   c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); draw(c.getContext('2d')); cache.set(key, c); return c;
 }
-export async function fonts() {
+let loaded;
+export const fonts = () => loaded ||= load();
+async function load() {
   for (const [n, f] of [['J', 'jersey10'], ['V', 'vt323']]) { const x = new FontFace(n, `url(${new URL(`../fonts/${f}.woff2`, import.meta.url)})`); document.fonts.add(await x.load()); }
 }
 const scratch = document.createElement('canvas');
@@ -45,32 +47,22 @@ export class Pix {
   }
   pole(x, y, w, h) { const k = [C.G, C.M, C.A, C.L, C.L, C.A, C.A, C.M, C.M, C.G, C.G]; for (let i = 0; i < w; i++) this.r(x + i, y, 1, h, k[Math.floor(i / w * k.length)]); for (let j = y + 7; j < y + h - 9; j += 23) this.r(x + w * .3, j, Math.max(1, w * .12), 9, '#fff'); }
   barPole(x, y, w) { [C.G, C.M, C.A, C.L, C.L, C.A, C.A, C.M, C.M, C.G].forEach((k, i) => this.r(x, y + i, w, 1, k)); }
-  can(x, y, w, h, crush = 0) {
-    const q = Math.round(crush * 20) / 20;
-    this.c.drawImage(cached(`c${w}x${h}x${q}`, w + 4, h + 6, c => {
-      const r = (a, b, e, g, f) => { c.fillStyle = f; c.fillRect(Math.round(a), Math.round(b), Math.round(e), Math.round(g)); };
-      for (let i = 0; i < w; i++) {
-        const t = i / w, d = q * Math.exp(-(((t - .5) / .2) ** 2)), z = q ? Math.round(Math.sin(i * 1.7) * q * 3) : 0, hh = Math.max(6, Math.round(h * (1 - d))), y0 = 3 + h - hh + z * .4, edge = i < 3 || i > w - 4;
-        const ks = edge ? [C.M, C.A, C.L, C.A, C.M, C.G] : [C.M, C.A, C.L, C.L, C.A, C.A, C.M, C.M, C.G, C.G];
-        for (let j = 0; j < hh; j++) r(i, y0 + j, 1, 1, ks[Math.floor(j / hh * ks.length)]);
-        if (!edge && t > .16 && t < .84) { r(i, y0 + hh * .3, 1, Math.max(1, hh * .48), C.K); r(i, y0 + hh * .26, 1, 1, C.O); r(i, y0 + hh * .8, 1, 1, C.O); }
-      }
-      r(w - 1, 3 + h * .35, 3, h * .3, C.M);
-    }), x, y - 3);
-    if (!crush && w > 70) this.text('POLE BEER', x + w / 2, y + h * .55 + Math.min(6, h * .13), 16, C.Y, { al: 'center' });
-  }
   plate(x, y, w, h, f = C.G) { this.r(x, y, w, h, f); this.r(x, y, w, 1, C.A); this.r(x, y + h - 1, w, 1, C.K); for (const [i, j] of [[3, 3], [w - 5, 3], [3, h - 5], [w - 5, h - 5]]) this.r(x + i, y + j, 2, 2, C.L); }
   bar(y, tag, msg, right) { this.r(0, y, this.w, 20, C.R); let x = 8; if (tag) { const w = this.width(tag, 18) + 14; this.r(0, y, w, 20, C.L); this.text(tag, 7, y + 15, 18, C.K); x = w + 8; } this.text(msg, x, y + 15, 18, C.L, { max: this.w - x - (right ? this.width(right, 18) + 20 : 8) }); if (right) this.text(right, this.w - 8, y + 15, 18, C.L, { al: 'right' }); }
   face(seed, x, y, s = 1, flip = false) {
     const spr = cached(`f${seed}`, 48, 50, c => drawFace(c, seed));
     if (!flip) this.c.drawImage(spr, x, y - 2 * s, 48 * s, 50 * s); else { this.c.save(); this.c.translate(x + 48 * s, y - 2 * s); this.c.scale(-1, 1); this.c.drawImage(spr, 0, 0, 48 * s, 50 * s); this.c.restore(); }
   }
+  // Only the head, for bodies that wear something else. Every fighter gets the headband.
+  head(seed, x, y, s = 1) { const spr = cached(`h${seed}`, 48, 41, c => { drawFace(c, seed); c.clearRect(0, 39, 48, 2); c.clearRect(0, 33, 16, 8); c.clearRect(32, 33, 16, 8); c.fillStyle = C.R; c.fillRect(11, 15, 26, 3); c.fillStyle = '#d2453f'; c.fillRect(11, 15, 22, 1); c.fillStyle = C.R; c.fillRect(37, 16, 4, 2); c.fillRect(39, 18, 3, 6); }); this.c.drawImage(spr, Math.round(x), Math.round(y), Math.round(48 * s), Math.round(41 * s)); }
   crowd(y, t = 0, up = 0) { for (let k = 0; k < 2; k++) for (let i = 0; i < 40; i++) { const x = i * 13 + (k ? 6 : 0) - 4, b = up ? Math.abs(Math.sin(t * 5 + i * 1.3 + k)) * 5 * up : 0, h = 10 + (i * 7 + k * 5) % 6 + b, f = k ? C.K : C.S; this.r(x, y - h + k * 6, 9, 40, f); this.r(x + 1, y - h - 5 + k * 6, 7, 7, f); if ((i * 5 + k) % 7 === 0) this.r(x + 3, y - h - 22 + k * 6, 2, 20, C.M); } }
 }
 const SKIN = [['#F0C7A2', '#C4936E'], ['#E3B48F', '#B57F5E'], ['#D9A47C', '#A8704F'], ['#C48A63', '#8C5A3F'], ['#9A6644', '#6d4429'], ['#6E4630', '#4b2d1d']];
 const HAIR = [['#2c1f19', '#58402f'], ['#1d1614', '#3f312c'], ['#4A3626', '#6d5139'], ['#8a5a2b', '#b07b42'], ['#8f8f8c', '#b9b9b4'], ['#7a2f1a', '#a14a2b'], ['#c9a35a', '#e2c483']];
 const SWEATER = [['#5d6a45', '#3b4430'], ['#7a2a24', '#4a1815'], ['#6B757E', '#343B42'], ['#3f4f66', '#263142'], ['#8a6a35', '#574220'], ['#4b3a55', '#2e2436']];
 const HAIRDO = ['bald', 'tall', 'big', 'short', 'bun', 'flat'];
+// The first pick in drawFace, so hands match faces.
+export const skinOf = seed => SKIN[((((seed * 2654435761 >>> 0) || 1) * 1664525 + 1013904223 >>> 0) >>> 12) % SKIN.length];
 function drawFace(c, seed) {
   let n = (seed * 2654435761 >>> 0) || 1; const pick = a => { n = (n * 1664525 + 1013904223) >>> 0; return a[(n >>> 12) % a.length]; };
   const [sk, sk2] = pick(SKIN), [hc, h2] = pick(HAIR), [sw, sw2] = pick(SWEATER), h = pick(HAIRDO), g = pick([0, 0, 1]), m = pick(['yell', 'grim', 'smirk']), st = pick([0, 0, 0, 1, 2]);
