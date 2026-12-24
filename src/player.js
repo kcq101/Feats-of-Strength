@@ -1,5 +1,5 @@
 import * as N from './net.js'; import { $, h, logo, up, num, toast, store, oops } from './ui.js'; import { launch, autoReveal } from './desk.js'; import { Pix, C, SILVER, GOLD, fonts, tier, pic, castOf, CAST } from './gfx.js'; import { scene, lesson, film, ready, NEAR, CAN, REPLAY } from './dojo.js'; import { sfx, unlock } from './sound.js';
-import { sensors, findChop, findSwipe, raised, turned, learn, agrees, score, LINE } from './motion.js'; import { nickname, STAGES, result, standings, nameOf, verdict, awards, winnerOf, WINDOW_MS } from './game.js';
+import { sensors, findChop, findSwipe, raised, facing, still, turned, learn, agrees, score, LINE } from './motion.js'; import { nickname, STAGES, result, standings, nameOf, verdict, awards, winnerOf, WINDOW_MS } from './game.js';
 const app = $('#app'), qs = new URLSearchParams(location.search), device = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'other';
 let code = '', room = null, stop, unpresence, screen = '', draft = null, profile = store.get('profile'), control = profile?.control || 'motion', live = false, solo = false, chopping = '', wake, ballot = {};
 const mine = () => room?.players?.[N.me()], buzz = x => { try { navigator.vibrate?.(x); } catch { /* unsupported */ } }, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -32,56 +32,67 @@ function fighter() {
 }
 function safety() {
   const li = t => h('li.row', {}, h('span.lamp.on'), h('span', {}, t));
-  show('safety', h('h1', {}, 'Before you chop'), h('ul.grow', {}, li('Stand clear of people, pets, lamps and furniture.'), li('Wrap your fingers around the phone. Long edge down, screen facing sideways.'), li('The can, the 2x4 and the cinderblocks are on the screen. Your hand strikes only air.'), li('Chop down with control and stop at your waist. Harder does not score more.')), h('p.v', {}, 'The next tap asks for your motion sensors.'),
+  show('safety', h('h1', {}, 'Before you chop'), h('ul.grow', {}, li('Stand clear of people, pets, lamps and furniture.'), li('Wrap your fingers around the phone. Long edge down, screen facing sideways.'), li('The can, the 2x4 and the cinderblocks are on the screen. Your hand strikes only air.'), li('Raise your arm and hold it still. On CHOP, chop down and stop at your waist. Harder does not score more.')), h('p.v', {}, 'The next tap asks for your motion sensors.'),
     h('button.btn', { onclick: async e => { e.target.disabled = true; unlock(); awake(); const r = await sensors.request(); if (r === 'ok') { control = 'motion'; practice(); } else noMotion(r); } }, 'I have space'), h('button.btn.m', { onclick: () => { unlock(); awake(); control = 'touch'; practice(); } }, 'Use my thumb instead'));
 }
 const noMotion = r => show('nomotion', h('h1', {}, 'No motion? No problem.'), h('p', {}, r === 'denied' ? 'Motion access was refused, so you will fight in the Thumb Division. Same bracket, same glory.' : 'This device is not reporting motion, so you will fight in the Thumb Division.'), h('p.v', {}, 'If you opened this inside another app, open it in Safari or Chrome instead.'), h('div.grow'), h('button.btn', { onclick: () => { control = 'touch'; practice(); } }, 'Fight by thumb'), h('button.btn.m', { onclick: safety }, 'Try motion again'));
 
 // ---- The chop screen. Everything is measured on this phone, so delay cannot change a score.
 let pix, pts = [], pad = null;
-const full = $('#full'); full.addEventListener('pointerdown', e => { pad = e.pointerId; touch(e, true); }); full.addEventListener('pointermove', e => { if (e.pointerId === pad) for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) touch(x); }); for (const k of ['pointerup', 'pointercancel']) full.addEventListener(k, e => { if (e.pointerId === pad) { touch(e); pad = null; } });
+const full = $('#full'); full.addEventListener('pointerdown', press); addEventListener('pointermove', e => { if (e.pointerId === pad) for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) touch(x); }); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (e.pointerId === pad) { touch(e); pad = null; } });
+function press(e) { pad = e.pointerId; touch(e, true); }
 function touch(e, first) { if (first) pts = []; const now = performance.now(), t = Math.abs(e.timeStamp - now) < 500 ? e.timeStamp : now; if (pts.length && t <= pts.at(-1).t) return; pts.push({ t, x: e.clientX / innerHeight, y: e.clientY / innerHeight }); if (pts.length > 600) pts.shift(); }
-async function chopNow(tag, limit) {
-  const start = performance.now(); window.__hook?.(start); frame.hidden = true; full.hidden = false; pts = []; pix ||= new Pix($('#pad'), 135, 292); const p = pix; p.size(135, Math.min(320, Math.max(200, Math.round(135 * innerHeight / innerWidth))), Math.min(5, innerWidth * (devicePixelRatio || 1) / 135)); const hh = p.h, thumb = control === 'touch', face = draft?.face || 1;
+// Nothing to press: raising the arm, or putting a thumb down, starts it. With `wait` there is no time limit until then.
+// `from` is when movement starts to count, so an arm that goes up during the last replay is not missed.
+let landed = 0;
+async function chopNow(tag, limit, { wait = false, from = performance.now(), hint = '' } = {}) {
+  let start = performance.now(), odd = false, wrong = 0; const early = pad !== null && pts[0]?.t > from; window.__hook?.(start); frame.hidden = true; full.hidden = false; if (!early) pts = []; pix ||= new Pix($('#pad'), 135, 292); const p = pix; p.size(135, Math.min(320, Math.max(200, Math.round(135 * innerHeight / innerWidth))), Math.min(5, innerWidth * (devicePixelRatio || 1) / 135)); const hh = p.h, thumb = control === 'touch', face = draft?.face || 1;
   // The camera is set so that the can sits where the thumb must stop.
   const z = hh / 900, cam = { x: 960, y: CAN.top + 20 - (LINE - .5) * 900, z }, known = !!profile?.curve; let armed = 0, hit = 0, crush = 0, chop = null, done = false; ready(face);
   const read = () => thumb ? findSwipe(pts) : findChop(sensors.buf, armed - 100, profile?.axis || null, profile?.peak || 0), damage = c => known ? Math.max(1, tier(score(c, profile).total)) : 3, power = () => [0, .2, .45, .7, .9][crush];
-  for (let now; (now = performance.now()) < (hit ? hit + 1900 : start + limit);) {
+  // Without a time limit, someone reading the screen must not count as a raised arm. An unusual grip gets through after a while.
+  const up2 = now => { if (!raised(sensors.buf, from)) { wrong = 0; return false; } if (!wait || (facing(sensors.buf) ?? 0) < .6) return true; wrong ||= now; return odd = now - wrong > 6000; };
+  for (let now; (now = performance.now()) < (hit ? hit + 1900 : !wait ? start + limit : armed ? armed + limit : Infinity);) {
     const t = now / 1000, since = hit ? (now - hit) / 1000 : null;
-    if (!armed && !hit && (thumb ? pad !== null && pts.length && pts[0].y < .5 && now - pts[0].t > 400 : raised(sensors.buf, start))) { armed = now; sfx.go(); buzz(60); }
+    if (!armed && !hit && (thumb ? pad !== null && pts.length && pts[0].y < .5 && now - pts[0].t > 400 : up2(now))) { armed = now; sfx.go(); buzz(60); }
     // In practice the direction is not known yet, so wait a moment in case that was only the arm going up.
-    if (!hit && (armed || thumb)) { const c = read(); if (c && now > (known || thumb ? c.impact : c.end + 220)) { chop = c; hit = now; crush = damage(c); sfx.kiai(); sfx.crush(power()); sfx.fizz(power()); buzz([40, 30, 90]); } }
+    if (!hit && (armed || thumb)) { const c = read(); if (c && now > (known || thumb ? c.impact : c.end + 220)) { chop = c; hit = landed = now; crush = damage(c); sfx.kiai(); sfx.crush(power()); sfx.fizz(power()); buzz([40, 30, 90]); } }
+    if (armed && !hit && (thumb ? pad === null : wait && !odd && still(sensors.buf) && facing(sensors.buf) > .75)) { armed = 0; from = now; if (thumb) hint = 'START HIGH, SWIPE TO THE LINE'; }
+    if (wait && !thumb && !armed && !hit && pad === null && findSwipe(pts)) { control = 'touch'; return findSwipe(pts); }
     if (hit && !done && now > hit + 600) { done = true; chop = read() || chop; crush = damage(chop); }
     p.c.save(); p.r(0, 0, 135, hh, '#0d0705'); if (hit && since < .35) p.c.translate(Math.sin(since * 95) * 5 * (1 - since / .35), Math.cos(since * 80) * 5 * (1 - since / .35));
-    const up1 = armed || thumb || turned(sensors.buf, start) > 25, punch = hit ? 1 + .10 * (1 - Math.exp(-since * 14)) : 1; scene(p, [-6, -6, 147, hh + 12], { ...cam, z: z * punch }, { face, t, swing: hit ? 2 : up1 ? 1 : 0, tier: hit ? crush : 0, since });
+    const up1 = armed || (thumb && pad !== null) || (wait ? t % 2.4 > 1.1 : thumb || turned(sensors.buf, from) > 25), punch = hit ? 1 + .10 * (1 - Math.exp(-since * 14)) : 1; scene(p, [-6, -6, 147, hh + 12], { ...cam, z: z * punch }, { face, t, swing: hit ? 2 : up1 ? 1 : 0, tier: hit ? crush : 0, since });
     // The thumb's target and where the thumb is now.
     if (thumb && !hit) { const y = hh * LINE, q = pad !== null && pts.length ? pts.at(-1) : null, c = p.c; c.strokeStyle = C.Y; c.lineWidth = 1; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(6, y); c.lineTo(129, y); c.stroke(); c.setLineDash([]); const gx = q ? q.x * hh : 108, gy = q ? q.y * hh : hh * .36 + Math.sin(t * 4) * 3; c.beginPath(); c.arc(gx, gy, 13, 0, 6.3); c.fillStyle = q ? 'rgba(240,196,101,.35)' : 'rgba(255,255,255,.14)'; c.fill(); c.lineWidth = 2; c.strokeStyle = q ? C.Y : '#fff'; c.stroke(); }
     if (hit && since < .09) p.r(-6, -6, 147, hh + 12, `rgba(255,248,230,${.85 - since * 9})`); p.c.restore(); p.grad(0, 0, 135, 100, [[0, 'rgba(5,5,7,.85)'], [1, 'rgba(5,5,7,0)']]); p.grad(0, hh - 60, 135, 60, [[0, 'rgba(5,5,7,0)'], [.6, 'rgba(5,5,7,.85)'], [1, 'rgba(5,5,7,.95)']]);
     if (hit) { if (since > .12) { const k = 1 + Math.max(0, .6 - (since - .12) * 4); p.big('HI-YA!', 67, 76, 58 * k, GOLD, 0, 128 * k); } }
     else if (armed) p.big('CHOP', 67, 82, 78 + Math.sin(t * 7) * 2, SILVER, 0, 128); else p.big(thumb ? 'HOLD HERE' : 'ARM UP', 67, 72, 48, SILVER, 0, 122);
-    p.text(tag, 67, 19, 15, C.Y, { al: 'center', max: 126 }); p.text(hit ? 'STOP AT THE WAIST' : armed ? 'WHEN YOU ARE READY' : thumb ? 'SWIPE TO THE CAN' : 'HOLD IT STILL', 67, hh - 14, 15, C.L, { al: 'center', max: 125 }); await new Promise(requestAnimationFrame);
+    p.text(tag, 67, 19, 15, C.Y, { al: 'center', max: 126 }); if (hint && !hit && !armed) p.text(hint, 67, hh - 32, 13, C.Y, { al: 'center', max: 125 }); p.text(hit ? 'STOP AT THE WAIST' : armed ? 'WHEN YOU ARE READY' : thumb ? 'SWIPE TO THE CAN' : wait && now - start > 9000 && t % 5 > 2.5 ? 'OR SWIPE WITH YOUR THUMB' : 'HOLD IT STILL', 67, hh - 14, 15, C.L, { al: 'center', max: 125 }); await new Promise(requestAnimationFrame);
   }
   return chop;
 }
 async function practice() {
-  profile = null; const good = []; let tries = 0, note = control === 'touch' ? 'Hold the hand at the top for a moment. When you are ready, swipe down and stop on the can.' : 'Raise your arm and hold it still. When the phone says CHOP, take your time, then chop straight down and stop at your waist.';
-  while (good.length < 3) { full.hidden = true;
-    if (tries >= 6 && control === 'motion') return show('touchoffer', h('h1', {}, 'The sensors are confused'), h('p', {}, 'Your phone is not reporting a clear chop. You can fight by thumb, or try again.'), h('div.grow'), h('button.btn', { onclick: () => { control = 'touch'; practice(); } }, 'Fight by thumb'), h('button.btn.m', { onclick: practice }, 'Try again'));
-    await new Promise(ok => show('practice', h('h1', {}, `Practice chop ${good.length + 1} of 3`), h('p', {}, note), lesson(draft.face), h('div.grow'), h('button.btn', { onclick: ok }, 'Ready')));
-    const c = await chopNow('PRACTICE', 16000); tries++;
-    if (!c) note = control === 'touch' ? 'No swipe found. Start at the top and go straight down.' : 'No chop found. Raise your arm, hold it still for a second, then chop a little quicker.';
-    else if (good.length && !agrees(good[0], c)) { if (c.peak > good[0].peak) good.splice(0, 9, c); note = 'That went a different way. Same grip, same swing each time.'; }
-    else { good.push(c); note = c.shake < 45 ? 'Steady, then fast. Do that again.' : 'Good chop. Hold still a moment longer before the next one.'; }
+  profile = null; const good = []; let tries = 0, hint = '', from; show('practice');
+  while (good.length < 3) {
+    if (tries >= 6 && control === 'motion') { full.hidden = true; return show('touchoffer', h('h1', {}, 'The sensors are confused'), h('p', {}, 'Your phone is not reporting a clear chop. You can fight by thumb, or try again.'), h('div.grow'), h('button.btn', { onclick: () => { control = 'touch'; practice(); } }, 'Fight by thumb'), h('button.btn.m', { onclick: practice }, 'Try again')); }
+    const by = control, c = await chopNow(`PRACTICE ${good.length + 1} OF 3`, 12000, { wait: true, from, hint }); from = landed + 700; tries++;
+    if (by !== control) { good.length = 0; from = undefined; }              // swiped instead of raising an arm: carry on by thumb
+    if (!c) { from = undefined; hint = control === 'touch' ? 'START HIGH, SWIPE TO THE LINE' : 'NO CHOP SEEN. A LITTLE QUICKER.'; }
+    else if (good.length && !agrees(good[0], c)) { if (c.peak > good[0].peak) good.splice(0, 9, c); hint = 'SAME GRIP, SAME SWING'; }
+    else { good.push(c); hint = c.shake < 45 ? 'GOOD. JUST LIKE THAT AGAIN.' : 'GOOD. HOLD STEADIER FIRST.'; }
   }
-  profile = { ...learn(good), control }; const best = Math.max(...good.map(c => score(c, profile).total)); store.set('profile', profile); if (!code || solo) return bout();
+  profile = { ...learn(good), control }; const best = Math.max(...good.map(c => score(c, profile).total)); store.set('profile', profile); if (!code || solo) return bout(landed + 700);
   try { await N.saveMe(code, { ready: true, control, practice: best }); } catch (e) { oops(e); } full.hidden = true; show('done', h('div.grow'), h('p.v.c', {}, 'BEST PRACTICE CHOP'), h('h1.c.y', { style: 'font-size:88px' }, num(best)), h('p.c', {}, 'Harder will not beat it. Cleaner will.'), h('div.grow'), h('button.btn', { onclick: enterLocker }, 'To the locker room'));
 }
 // The can as the chop left it.
 const aftermath = (total, face) => film((p, t) => scene(p, [0, 0, 200, 172], NEAR, { face, t, since: t + .05, tier: tier(total), mood: t < .7 && total ? '' : total >= 7000 ? 'cheer' : 'sore', swing: t < .7 ? 2 : 0 }));
 // Practice without a tournament.
-async function bout() {
-  const c = await chopNow('SOLO', 20000); full.hidden = true; const r = score(c, profile), best = Math.max(r.total, store.get('best') || 0); store.set('best', best);
-  show('solo', aftermath(r.total, draft.face), h('h1.c.y', { style: 'font-size:88px' }, num(r.total)), h('h2.c', {}, c ? verdict(r.total).join(' ') : 'No chop detected'), c && h('p.v.c', {}, `FOCUS ${r.timing} / CONTROL ${r.control} / FORM ${r.form} / BLADE ${r.blade}`), h('p.v.c', {}, `YOUR BEST: ${num(best)}`), h('div.grow'), h('button.btn', { onclick: bout }, 'Chop another'), h('button.btn.m', { onclick: () => { location.href = location.pathname; } }, 'Join a tournament'));
+async function bout(from) {
+  const c = await chopNow('SOLO', 12000, { wait: true, from }); full.hidden = true; const r = score(c, profile), best = Math.max(r.total, store.get('best') || 0), shown = performance.now(), again = at => { off(); bout(at); }; store.set('best', best);
+  show('solo', aftermath(r.total, draft.face), h('h1.c.y', { style: 'font-size:88px' }, num(r.total)), h('h2.c', {}, c ? verdict(r.total).join(' ') : 'No chop detected'), c && h('p.v.c', {}, `FOCUS ${r.timing} / CONTROL ${r.control} / FORM ${r.form} / BLADE ${r.blade}`), h('p.v.c', {}, `YOUR BEST: ${num(best)}`), h('div.grow'), h('h2.c.y', {}, control === 'touch' ? 'Hold and swipe to chop again' : 'Raise your arm to chop again'), h('button.btn.m', { onclick: () => { location.href = location.pathname; } }, 'Join a tournament'));
+  // The next chop starts by itself: an arm that goes up with the screen turned sideways, or a thumb anywhere but the button.
+  document.body.style.touchAction = app.scrollHeight <= innerHeight + 2 ? 'none' : '';
+  const down = e => { if (e.target.closest('button')) return; press(e); again(performance.now() - 50); }, watch = setInterval(() => { if (control === 'motion' && raised(sensors.buf, shown) && (facing(sensors.buf) ?? 1) < .6) again(shown); }, 80), off = () => { clearInterval(watch); removeEventListener('pointerdown', down); document.body.style.touchAction = ''; }; addEventListener('pointerdown', down);
 }
 function back() { show('back', h('div.grow'), portrait(draft.face), h('h1.c', {}, `Welcome back, ${draft.name}`), h('div.grow'), h('button.btn', { onclick: async () => { unlock(); awake(); if (profile.control === 'motion' && await sensors.request() !== 'ok') { toast('No motion. Switching to thumb.'); control = 'touch'; return practice(); } control = profile.control; enterLocker(); } }, 'Return to the arena'), h('button.btn.m', { onclick: safety }, 'Practice again')); }
 function enterLocker() { live = true; awake(); update(); }

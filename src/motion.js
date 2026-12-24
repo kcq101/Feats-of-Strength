@@ -25,6 +25,9 @@ function stroke(ts, s, p) {
 // There is no countdown. A fighter raises an arm and holds it; once it is steady, the next stroke counts.
 export function turned(samples, from) { let d = 0; for (let i = 1; i < samples.length; i++) { const m = mag(samples[i].w); if (samples[i - 1].t > from && m > 25) d += m * Math.min(100, samples[i].t - samples[i - 1].t) / 1000; } return d; }
 export function raised(samples, from) { const end = samples.at(-1)?.t, b = samples.filter(s => s.t > end - T.hold); return b.length > 4 && end - from > T.hold && b.every(s => mag(s.w) < Math.min(100, 45 + (end - from) / 100)) && turned(samples, from) > T.raise; }
+// Where the screen points, from gravity: 1 is face up or down, as when reading it, 0 is sideways, as in a chopping grip. Null when unknown.
+export function facing(samples, ms = T.hold) { const end = samples.at(-1)?.t, b = samples.filter(s => s.t > end - ms && s.g && mag(s.g) > 4); return b.length < 4 ? null : b.reduce((q, s) => q + Math.abs(s.g[2]) / mag(s.g), 0) / b.length; }
+export const still = samples => { const end = samples.at(-1)?.t, b = samples.filter(s => s.t > end - T.hold); return b.length > 4 && b.every(s => mag(s.w) < 45); };
 // How much the hand moved just before the stroke, in deg/s.
 function shakeBefore(samples, t) { const b = samples.filter(s => s.t > t - 450 && s.t < t - 110); return b.length ? Math.sqrt(b.reduce((q, s) => q + mag(s.w) ** 2, 0) / b.length) : T.shaky; }
 
