@@ -29,6 +29,7 @@ def shape(s):
         for m, wm in lv(s.get('muscle', 0), 'muscle').items():
             for w, ww in lv(s.get('weight', 0), 'weight').items():
                 add(f'macrodetails/universal-{sex}-{a}-{m}-{w}', wa * wm * ww)
+                if s.get('height'): add(f"macrodetails/height/{sex}-{a}-{m}-{w}-{'max' if s['height'] > 0 else 'min'}height", wa * wm * ww * abs(s['height']))
                 if s.get('ideal'): add(f'macrodetails/proportions/{sex}-{a}-{m}-{w}-idealproportions', wa * wm * ww * s['ideal'])
     for n, w in s.get('mods', {}).items(): add(n, w)
     return V

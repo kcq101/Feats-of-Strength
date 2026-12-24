@@ -1,12 +1,11 @@
-import * as N from './net.js'; import { Pix, C, SILVER, GOLD, fonts, tier, pic } from './gfx.js'; import { sfx, unlock, say } from './sound.js'; import * as S from './sound.js';
+import * as N from './net.js'; import { Pix, C, SILVER, GOLD, fonts, tier, pic, castOf } from './gfx.js'; import { sfx, unlock, say } from './sound.js'; import * as S from './sound.js';
 import { scene, demo, dust, ready, REPLAY } from './dojo.js'; import { qrcode } from '../vendor/lib.js';
-import { STAGES, duelList, result, nameOf, winnerOf, standings, verdict, knockoutSize, awards, finalWins } from './game.js';
+import { ROSTER, STAGES, duelList, result, nameOf, winnerOf, standings, verdict, knockoutSize, awards, finalWins } from './game.js';
 const $ = s => document.querySelector(s), qs = new URLSearchParams(location.search), TV = qs.has('tv'), QUIET = qs.has('quiet'), W = 480, H = 270, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const p = new Pix($('#screen'), W, H, 2), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), num = n => Math.round(n).toLocaleString('en-US'), up = s => String(s || '').toUpperCase();
 let code = '', room = null, t0 = performance.now(), key = '', cues = new Set(), stop = null, lost = false, qr = null, fps = 0;
 const once = (id, f) => { if (!cues.has(id)) { cues.add(id); f(); } };
 const pl = u => room?.players?.[u] || { name: 'GONE', nickname: 'Left the building', face: 1 };
-const quips = ['UNDEFEATED AT HOME', 'TRAINED BY NOBODY', 'WEIGHS: PRIVATE', 'REACH: ADEQUATE', 'LAST WORKOUT: 2011', 'STRETCHED: NO', 'FAVORITE CAN: FULL', 'WRISTS: TWO', 'SPONSORED BY: GUILT', 'DOCTOR SAID NO', 'DIET: MEATLOAF', 'WINS: DISPUTED'];
 
 function fit() { const s = Math.min(innerWidth / W, innerHeight / H), z = s; p.cv.style.width = W * z + 'px'; p.cv.style.height = H * z + 'px'; }
 function joinUrl() { return new URL('../player/?r=' + code, location.href.split('?')[0]).href; }
@@ -43,7 +42,7 @@ function hero(u, t, i, d) {
   scene(p, [0, 0, W, 250], { x: 960 + (side ? -1 : 1) * 385, y: 520 - (1 - e) * 60, z: .30 + (1 - e) * .12 + t * .002 }, { face: q.face || 0, t, swing: t < 1.4 ? 0 : 1 }); const x0 = side ? 0 : 236, f = [[0, 'rgba(5,5,8,0)'], [.3, 'rgba(5,5,8,.75)'], [1, 'rgba(5,5,8,.93)']]; p.grad(x0, 0, 244, 250, side ? f.map(([a, b]) => [1 - a, b]).reverse() : f, true);
   const al = side ? 'left' : 'right', tx = side ? 14 : 466, m = 196, T = (s, y, z, c, o) => p.text(s, tx + (side ? -1 : 1) * (1 - e) * 60, y, z, c, { al, max: m, ...o }); T(STAGES[d.stage], 34, 17, C.A);
   if (t > .3) { once('n' + i, () => sfx.slam()); T(up(q.name), 88, 64, C.L, { out: [1.8, '#050506'], bands: SILVER, deep: 3.5 }); }
-  if (t > .7) T(`"${up(q.nickname || 'NO NICKNAME')}"`, 114, 24, C.Y); const s = Math.abs(Math.floor(q.face || 0)), a = quips[s % quips.length], b = quips[(s * 7 + 3) % quips.length];
+  if (t > .7) T(`"${up(q.nickname || 'NO NICKNAME')}"`, 114, 24, C.Y); const [, a, b] = ROSTER[castOf(q.face)];
   if (t > 1.2) T(a, 144, 17, C.L); if (t > 1.6 && b !== a) T(b, 164, 17, C.L); if (t > 2) { T(num(q.practice || 0), 222, 40, C.L, { bands: GOLD, out: [1.4, '#050506'], deep: 2 }); T(q.control === 'touch' ? 'PRACTICE, THUMB DIVISION' : 'BEST IN PRACTICE', 190, 15, C.A); }
   p.bar(250, 'GRIEVANCE', q.grievance ? `"${up(q.grievance)}"` : 'DECLINED TO FILE. A MISTAKE.');
 }

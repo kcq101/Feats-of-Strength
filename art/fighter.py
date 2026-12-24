@@ -6,7 +6,7 @@ import human, stage
 from stage import mat, N, PLANK_TOP, CAN_R, CAN_Z
 STAND_Y = .40
 SKINS = {'pale': ((.78, .50, .38), (.62, .25, .18)), 'fair': ((.68, .40, .27), (.55, .20, .14)), 'olive': ((.52, .29, .17), (.40, .15, .10)), 'tan': ((.38, .20, .11), (.30, .11, .07)), 'brown': ((.21, .10, .055), (.17, .055, .035)), 'deep': ((.17, .078, .045), (.10, .035, .025))}
-HAIRS = {'black': (.012, .009, .008), 'brown': (.055, .026, .012), 'chestnut': (.11, .045, .018), 'red': (.26, .07, .02), 'blond': (.42, .26, .10), 'grey': (.34, .33, .32), 'white': (.72, .71, .69)}
+HAIRS = {'black': (.012, .009, .008), 'brown': (.055, .026, .012), 'chestnut': (.11, .045, .018), 'red': (.26, .07, .02), 'blond': (.42, .26, .10), 'dark': (.022, .013, .009), 'orange': (.46, .13, .025), 'auburn': (.14, .035, .014), 'grey': (.34, .33, .32), 'white': (.72, .71, .69)}
 def wt(h, *names): return sum(h.W[n] for n in h.W if any(n.startswith(p) for p in names))
 def touched(*names):
     m = np.zeros(len(BASE[0]))
@@ -18,9 +18,25 @@ def skin_mat(spec):
     base, lip = SKINS[spec['skin']]; base = (base[0] * .74, base[1] * .66, base[2] * .60); m = mat('skin', base, .46); g = N(m); v = g.map((1, 1, 1)); at = lambda n: g.node('Attribute', attribute_name=n).outputs[2]
     mix = lambda f, a, b: g.node('MixRGB', {0: f, 1: a, 2: b}).outputs[0]; blot = g.noise(26, v, 5); c = mix(g.node('Math', {0: blot, 1: .35}, operation='MULTIPLY').outputs[0], (*base, 1), (base[0] * .80, base[1] * .58, base[2] * .52, 1)); fl = 1 if spec['skin'] in ('pale', 'fair') else .5
     c = mix(g.node('Math', {0: at('flush'), 1: .55 * fl}, operation='MULTIPLY').outputs[0], c, (base[0] * .95, base[1] * .42, base[2] * .36, 1)); c = mix(g.node('Math', {0: at('lips'), 1: .75}, operation='MULTIPLY').outputs[0], c, (*lip, 1)); st = spec.get('stubble', 0); hc = HAIRS[spec.get('hair', 'brown')]; c = mix(g.node('Math', {0: at('beard'), 1: st}, operation='MULTIPLY').outputs[0], c, (hc[0] * .6 + base[0] * .25, hc[1] * .6 + base[1] * .25, hc[2] * .6 + base[2] * .25, 1)); c = mix(g.node('Math', {0: at('scalp'), 1: spec.get('shadow', .85)}, operation='MULTIPLY').outputs[0], c, (hc[0] * .7 + base[0] * .12, hc[1] * .7 + base[1] * .12, hc[2] * .7 + base[2] * .12, 1))
+    if spec.get('paint'): c = mix(g.node('Math', {0: at('paint'), 1: .88}, operation='MULTIPLY').outputs[0], c, (*spec['paint'], 1))
     g.link(c, 'Base Color'); g.bump(g.noise(330, v, 3), .16, .002); g.b.inputs['Subsurface Weight'].default_value = .18; g.b.inputs['Subsurface Radius'].default_value = (1, .3, .15); g.b.inputs['Subsurface Scale'].default_value = .012; return m
 def cloth_mat(col, name='gi'):
     m = mat(name, col, .88); g = N(m); v = g.map((1, 1, 1)); weave = g.node('TexWave', {'Vector': g.map((1, 1, 1)), 'Scale': 190}, bands_direction='DIAGONAL').outputs[1]; soft = g.noise(7, v, 5); g.link(g.ramp(soft, [(.3, tuple(c * .80 for c in col)), (.7, col)]), 'Base Color'); g.bump(weave, .10, .002); g.b.inputs['Sheen Weight'].default_value = .08; return m
+def garment_mat(fit, name='shirt'):
+    """Patterned cloth. The pattern is fixed to the unposed body, so it follows the arms."""
+    c1, c2, c3 = fit['col'], fit.get('col2', (.5, .5, .5)), fit.get('col3', (.05, .05, .05)); m = cloth_mat(c1, name); pat = fit.get('pat')
+    if not pat: return m
+    g = N(m); v = g.node('Attribute', attribute_name='rest').outputs[1]; sp = g.node('SeparateXYZ', {0: v}).outputs; M = lambda op, a, b=0: g.node('Math', {0: a, 1: b}, operation=op).outputs[0]; mix = lambda f, a, b: g.node('MixRGB', {0: f, 1: a, 2: b}).outputs[0]
+    line = lambda s, n, w, o=0: M('LESS_THAN', M('FRACT', M('ADD', M('MULTIPLY', s, n), 50 + o)), w); rgb = lambda c: (*c, 1)
+    if pat == 'plaid':
+        k = M('MULTIPLY', M('ADD', line(sp[0], 13, .42), line(sp[2], 13, .42)), .46); c = mix(k, rgb(c1), rgb(c2)); c = mix(M('MULTIPLY', M('MAXIMUM', line(sp[0], 13, .07, .72), line(sp[2], 13, .07, .72)), .8), c, rgb(c3))
+    if pat == 'pin': c = mix(M('MULTIPLY', line(sp[0], 46, .13), .55), rgb(c1), rgb(c2))
+    if pat == 'panels':
+        a = M('ABSOLUTE', sp[0]); band = M('MULTIPLY', M('GREATER_THAN', a, .055), M('LESS_THAN', a, .125)); edge = M('MULTIPLY', M('GREATER_THAN', a, .047), M('LESS_THAN', a, .133)); c = mix(band, mix(edge, rgb(c1), rgb(c3)), rgb(c2))
+    if pat == 'hoops': c = mix(line(sp[2], 6.5, .45), rgb(c1), rgb(c2))
+    if pat == 'floral':
+        vo = g.node('TexVoronoi', {'Vector': v, 'Scale': fit.get('scale', 17)}).outputs; pet = g.node('Math', {0: vo[0], 1: M('MULTIPLY', g.noise(60, v, 2), .24)}, operation='ADD').outputs[0]; pick = M('GREATER_THAN', g.node('SeparateXYZ', {0: vo[1]}).outputs[0], .45); c = mix(M('LESS_THAN', pet, .52), rgb(c1), mix(pick, rgb(c2), rgb(c3))); c = mix(M('LESS_THAN', pet, .24), c, rgb(fit.get('col4', (.75, .55, .10))))
+    g.link(c, 'Base Color'); return m
 def head_coords(h, V):
     """x right, y front, z up around the skull, about -1..1."""
     hv = h.V[np.unique(np.concatenate(h.faces('body')))]; top = hv[:, 2].max(); eye = h.J[human.RIG['bones']['eye.L']['head']]; c = np.array([0, eye[1] + .085, eye[2] + .012]); r = np.array([.078, .098, top - c[2]]); return (V - c) * np.array([1, -1, 1]) / r, c, r
@@ -45,11 +61,16 @@ def flow(p, n, fwd=.6, down=.7, side=0):
 def hairline(p, back=0): return (p[:, 2] > .52 + back - .10 * (np.abs(p[:, 0]) > .72)) & (p[:, 1] < 2) | (p[:, 1] < .28 - back * .6) & (p[:, 2] > np.where(p[:, 1] < -.15, -.62, -.18))
 def dress_hair(h, spec, rnd, parts):
     F = [f for f in h.faces('body') if h.W['head'][f].min() > .2 or wt(h, 'temporalis', 'orbicularis', 'oculi', 'oris', 'risorius', 'levator', 'jaw')[f].min() > .1]; ears = touched('ears/l-ear-scale-incr', 'ears/r-ear-scale-incr') if True else None; F = [f for f in F if ears[f].max() < .02]
-    col = HAIRS[spec.get('hair', 'brown')]; st = spec.get('do', 'short'); out = []; back = spec.get('recede', 0); dens = lambda p: hairline(p, back) * 1.0; long = lambda a: (lambda p: np.full(len(p), a))
+    col = HAIRS[spec.get('hair', 'brown')]; st = spec.get('do', 'short'); out = []; back = spec.get('recede', 0); dens = lambda p: hairline(p, back) * (p[:, 2] < (.36 if spec.get('hat') else 9)) * 1.0; long = lambda a: (lambda p: np.full(len(p), a))
     def grow(d, l, f, n, **k): out.append((strands(h, F, d, l, {'n': n, 'f': f}, rnd, **k), col))
     if st == 'short': grow(dens, long(.026), lambda p, n: flow(p, n, .5, .8, .3), 90000, lift=.5, spread=.3)
     if st == 'flat': grow(dens, lambda p: np.where(p[:, 2] > .55, .034, .012), lambda p, n: n * .6 + np.array([0, 0, .8]) * (p[:, 2] > .5)[:, None] + flow(p, n) * (p[:, 2] <= .5)[:, None], 100000, lift=.7, spread=.12)
     if st == 'swept': grow(dens, lambda p: np.where(p[:, 2] > .3, .085, .03), lambda p, n: flow(p, n, -.9, .25, 0) + n * .15, 90000, lift=.35, spread=.14)
+    if st == 'tower': grow(dens, lambda p: np.where(p[:, 2] > .30, .125, .022), lambda p, n: np.where((p[:, 2] > .30)[:, None], n * .16 + np.array([0, .14, 1.0]), flow(p, n, -.5, .5)), 90000, lift=.30, spread=.13, curl=.0022, steps=12)
+    if st == 'curls': grow(dens, lambda p: np.where(p[:, 2] > .35, .19, .15), lambda p, n: np.stack([np.where(p[:, 0] < -.12, -1.0, 1.0) * np.where(p[:, 1] > .1, .95, .5), np.where(p[:, 1] > .1, .55, .35), np.where(p[:, 2] > .35, .10, -.55)], 1) + n * .35, 80000, lift=.45, spread=.22, curl=.0062, steps=26, grav=.20)
+    if st == 'pony':
+        grow(dens, lambda p: .11 + 0 * p[:, 0], lambda p, n: np.array([0, .115, -.02]) / .1 - np.stack([p[:, 0] * .078, -p[:, 1] * .098, p[:, 2] * .12], 1) / .1, 90000, lift=.14, spread=.05, steps=10)
+        _, c, r = head_coords(h, h.V[:1]); u = np.linspace(0, 1, 12)[None, :, None]; K = [np.array(v) for v in ((0, .105, -.01), (.10, .13, -.02), (.105, .02, -.13), (.098, -.050, -.27))]; path = sum(w * k_ for w, k_ in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3), K)); a, q = rnd.random(12000) * 6.28, np.sqrt(rnd.random(12000)) * .024; w = .55 + 1.1 * np.sin(u[..., 0] * 2.7); out.append((c + path + np.stack([np.cos(a)[:, None] * q[:, None] * w, np.sin(a)[:, None] * q[:, None] * w, np.zeros((12000, 12))], -1), col))
     if st == 'part': grow(dens, lambda p: np.where(p[:, 2] > .4, .075, .03), lambda p, n: np.stack([np.where(p[:, 0] < -.35, -1, 1) * np.ones(len(p)), -.25 * np.ones(len(p)), -.6 * np.ones(len(p))], 1) - n * .1, 90000, lift=.32, spread=.12)
     if st == 'ring': grow(lambda p: ((p[:, 2] < .34) & hairline(p, back)) * 1.0, long(.022), lambda p, n: flow(p, n, -.5, .9), 90000, lift=.4, spread=.35); grow(lambda p: ((p[:, 2] >= .34) & hairline(p)) * .03, long(.05), lambda p, n: flow(p, n, -.2, 0, 1), 30000, lift=.25)
     if st == 'big': grow(dens, lambda p: .05 + .035 * (p[:, 2] > -.2), lambda p, n: n + np.array([0, 0, .1]), 70000, lift=.8, spread=.5, curl=.0045, steps=16)
@@ -68,7 +89,7 @@ def dress_hair(h, spec, rnd, parts):
     out.append((strands(h, F, brow, long(spec.get('browlen', .010 if spec['sex'] == 'male' else .006)), {'n': 260000, 'f': lambda p, n: np.stack([np.sign(p[:, 0]), -.05 + 0 * p[:, 0], .25 - .5 * (np.abs(p[:, 0]) > .45)], 1)}, rnd, spread=.2, lift=.3), bw))
     M = h.world('head'); M4 = np.array(M)
     for P, c in out:
-        if len(P): W = P @ M4[:3, :3].T + M4[:3, 3]; parts.append(hair_obj(W, c, .00030 if st in ('afro', 'big') else .00026))
+        if len(P): W = P @ M4[:3, :3].T + M4[:3, 3]; parts.append(hair_obj(W, c, .00030 if st in ('afro', 'big', 'curls') else .00026))
 def bake(o):
     dg = bpy.context.evaluated_depsgraph_get(); e = o.evaluated_get(dg); m = e.to_mesh(); V = np.empty(len(m.vertices) * 3); m.vertices.foreach_get('co', V); V = V.reshape(-1, 3) @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3]; e.to_mesh_clear(); return V
 def fist(h, s, amt=1):
@@ -126,6 +147,7 @@ def build(spec, name, depth=0, mood=None, clothsim=True):
     paint(o, 'beard', np.clip(((hc[:, 1] > .1) * (hc[:, 2] < -.62 + .5 * (np.abs(hc[:, 0]) > .7)) * (hc[:, 2] > -1.55) * on) * 1.0, 0, 1)); sc = hairline(hc, spec.get('recede', 0)) & on
     if spec.get('do') == 'ring': sc &= hc[:, 2] < .36
     paint(o, 'scalp', sc * (0 if spec.get('do') == 'bald' else 1.0))
+    if spec.get('paint'): paint(o, 'paint', on * (hc[:, 1] > .0) * (hc[:, 2] > -1.5) * 1.0)
     m = o.modifiers.new('s', 'SUBSURF'); m.render_levels = 1; m.levels = 0; parts.append(o)
     # Eyes.
     for g in 'lr':
@@ -146,13 +168,13 @@ def shell(h, name, sel, off, m, V=None):
     for _ in range(3): V2 = V.copy(); [V2.__setitem__(i, V[i] * .4 + V[list(nb[i])].mean(0) * .6) for i in idx if len(nb[i]) > 2]; V = V2
     V[idx] += nr[idx] * off[idx][:, None]; return h.part(name, F, V, m)
 def gi(h, spec, name, parts, sim):
-    col = spec.get('gi', (.62, .61, .57)); m = cloth_mat(col); z = h.V[:, 2]; k = z.max() / 1.75; arm = wt(h, 'upperarm', 'lowerarm'); hand = wt(h, 'wrist', 'metacarpal', 'finger'); leg = wt(h, 'upperleg', 'lowerleg'); foot = wt(h, 'foot', 'toe'); head = wt(h, 'head', 'neck02', 'neck03', 'jaw', 'special', 'levator', 'oris', 'risorius', 'temporalis', 'oculi', 'orbicularis'); J = lambda b: h.J[human.RIG['bones'][b]['head']]
+    fit = spec.get('fit', {'style': 'gi', 'col': (.62, .61, .57)}); style = fit['style']; col = fit['col']; m = garment_mat(fit); pm = cloth_mat(fit.get('pants', col), 'pants'); tucked = fit.get('tuck', style in ('puffy', 'chef')); front = lambda V, w: (V[:, 1] < J('neck01')[1]) & (np.abs(V[:, 0]) < w * k) & (V[:, 2] > waist) & (V[:, 2] < J('neck01')[2] + .06 * k); edge = {'gi': 0, 'blazer': .125}.get(style, .035); J = lambda b: h.J[human.RIG['bones'][b]['head']]; z = h.V[:, 2]; k = z.max() / 1.75; arm = wt(h, 'upperarm', 'lowerarm'); hand = wt(h, 'wrist', 'metacarpal', 'finger'); leg = wt(h, 'upperleg', 'lowerleg'); foot = wt(h, 'foot', 'toe'); head = wt(h, 'head', 'neck02', 'neck03', 'jaw', 'special', 'levator', 'oris', 'risorius', 'temporalis', 'oculi', 'orbicularis'); J = lambda b: h.J[human.RIG['bones'][b]['head']]
     el, wr = J('lowerarm01.R'), J('wrist.R'); ax = lambda s: (h.V - J(f'lowerarm01.{s}')) @ ((J(f'wrist.{s}') - J(f'lowerarm01.{s}')) / np.sum((J(f'wrist.{s}') - J(f'lowerarm01.{s}')) ** 2)); along = np.where(h.V[:, 0] < 0, ax('R'), ax('L')); waist = J('spine05')[2] + .02 * k
-    neck = (z > J('neck01')[2] - .005) ; v = (h.V[:, 1] < J('neck01')[1]) & (np.abs(h.V[:, 0]) < .026 * k * np.clip((z - (waist + .16 * k)) / (.26 * k), 0, 1.5)); top = (head < .3) & (hand < .3) & ~(neck & ((np.abs(h.V[:, 0]) < .070 * k) | (z > J('neck01')[2] + .05 * k))) & (leg < .75) & (z > waist - .20 * k) & ~((along > .62) & (arm > .5)); top = top & ~v
-    cuff = np.clip(along + .5, 0, 1.2) * (arm > .5); off = .016 + .030 * cuff + .012 * (z < waist); jk = shell(h, 'jacket', top.astype(float), off, m)
-    lg = np.clip((J('upperleg01.R')[2] - z) / (J('upperleg01.R')[2] - J('foot.R')[2]), 0, 1); pants = (z < waist + .02 * k) & (foot < .4) & (hand < .1) & (arm < .1) & (z > J('foot.R')[2] + .035 * k); pt = shell(h, 'pants', pants.astype(float), .012 + .034 * lg, m)
-    for o, pin in ((pt, lambda V, i: V[:, 2] > waist - .04 * k), (jk, lambda V, i: (V[:, 2] > J('upperarm01.R')[2] - .02 * k) & (np.abs(V[:, 0]) < .16 * k) | (np.abs(V[:, 2] - waist) < .025 * k) & (np.abs(V[:, 0]) < .3 * k) & (arm[i] < .3))):
-        i = np.array(o['idx']); rest = h.V[i]; P = bake(o); F = [list(p.vertices) for p in o.data.polygons]; bpy.data.objects.remove(o); n = mesh('cloth', P, F, m); p = pin(rest, i); s1 = n.modifiers.new('s', 'SUBSURF'); s1.levels = s1.render_levels = 1
+    neck = (z > J('neck01')[2] - .005) ; v = (h.V[:, 1] < J('neck01')[1]) & (np.abs(h.V[:, 0]) < (.048 if style == 'blazer' else .026 if style == 'gi' else .016) * k * np.clip((z - (waist + (.10 if style == 'blazer' else .16 if style == 'gi' else .27) * k)) / (.26 * k), 0, 1.5)); top = (head < .3) & (hand < .3) & ~(neck & ((np.abs(h.V[:, 0]) < .070 * k) | (z > J('neck01')[2] + .05 * k))) & (leg < .75) & (z > waist - (.20 if style == 'gi' else .03) * k) & ~((along > .62) & (arm > .5)); top = top & ~v
+    cuff = np.clip(along + .5, 0, 1.2) * (arm > .5) * (.75 if style in ('blazer', 'shirt') else 1); off = .016 + .030 * cuff + (.055 * np.sin(np.clip((along + 1) / 1.55, 0, 1) * math.pi) * (arm > .3) if style == 'puffy' else 0) + .012 * (z < waist); jk = shell(h, 'jacket', top.astype(float), off, m)
+    lg = np.clip((J('upperleg01.R')[2] - z) / (J('upperleg01.R')[2] - J('foot.R')[2]), 0, 1); pants = (z < waist + .02 * k) & (foot < .4) & (hand < .1) & (arm < .1) & (z > J('foot.R')[2] + .035 * k); pt = shell(h, 'pants', pants.astype(float), .012 + .034 * lg, pm)
+    for o, pin in ((pt, lambda V, i: V[:, 2] > waist - .04 * k), (jk, lambda V, i: (V[:, 2] > J('upperarm01.R')[2] - .02 * k) & (np.abs(V[:, 0]) < .16 * k) | (np.abs(V[:, 2] - waist) < .025 * k) & (np.abs(V[:, 0]) < .3 * k) & (arm[i] < .3) | front(V, edge))):
+        i = np.array(o['idx']); rest = h.V[i]; P = bake(o); F = [list(p.vertices) for p in o.data.polygons]; mm = pm if o is pt else m; bpy.data.objects.remove(o); n = mesh('cloth', P, F, mm); at = n.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', rest.reshape(-1).astype(np.float32)); p = pin(rest, i); s1 = n.modifiers.new('s', 'SUBSURF'); s1.levels = s1.render_levels = 1
         if sim:
             g = n.vertex_groups.new(name='pin'); g.add([int(x) for x in np.where(p)[0]], 1, 'REPLACE'); c = n.modifiers.new('cloth', 'CLOTH'); cs = c.settings; cs.quality = 6; cs.mass = .35; cs.tension_stiffness = cs.compression_stiffness = 22; cs.shear_stiffness = 8; cs.bending_stiffness = .25; cs.vertex_group_mass = 'pin'; cs.shrink_min = -.10; c.collision_settings.distance_min = .006; c.collision_settings.use_self_collision = False; c.point_cache.frame_start = 1; c.point_cache.frame_end = 26
         so = n.modifiers.new('so', 'SOLIDIFY'); so.thickness = .007; so.offset = 0; s2 = n.modifiers.new('s2', 'SUBSURF'); s2.levels = 0; s2.render_levels = 1; parts.append(n)
@@ -160,42 +182,102 @@ def gi(h, spec, name, parts, sim):
     body = parts[0]; idx = np.array(body['idx']); s0 = [md for md in body.modifiers if md.type == 'SUBSURF'][0]; s0.show_viewport = False; P = bake(body); full = np.zeros_like(h.V); full[idx] = P; h.posed = full; s0.show_viewport = True
     from mathutils.bvhtree import BVHTree
     tv = [f for f in h.faces('body') if (arm[f].max() < .4) and hand[f].max() < .1]; bvh = BVHTree.FromPolygons([Vector(v) for v in full], tv); S = lambda b: h.rig.matrix_world @ h.world(b)
-    lm = cloth_mat(tuple(min(1, c * 1.04) for c in col), 'lapel'); Ms, Mn = S('spine03'), S('spine01'); wz = waist
-    for side, lift in ((1, .030), (-1, .037)):
+    lm = cloth_mat(tuple(min(1, c * 1.04) for c in fit.get('lapel', col)), 'lapel'); Mn, wz, nz = S('spine01'), waist, J('neck01')[2]
+    def strip(at, width, lift, mt, n=26, thick=.009, wave=None):
+        """A band of cloth laid on the front of the posed torso. at(t) gives x and height on the unposed body."""
         pts = []
-        for t in np.linspace(0, 1, 26):
-            zz = (J('neck01')[2] + .035 * k) * (1 - t) + wz * t; x = side * (.066 * k * (1 - t) ** .8 - .058 * k * t); yb = J('neck01')[1]; M = Mn if t < .45 else Ms if t < .8 else S('spine05'); a = M @ Vector((x, yb - .5, zz)); d = (M.to_3x3() @ Vector((0, 1, 0))).normalized(); hit = bvh.ray_cast(a, d, 1.0)
-            if hit[0]: pts.append((hit[0] + (hit[1] if hit[1].dot(d) < 0 else -hit[1]) * (lift + .004), hit[1] if hit[1].dot(d) < 0 else -hit[1]))
+        for t in np.linspace(0, 1, n):
+            x, zz = at(t); yb = J('neck01')[1]; f = (nz - zz) / max(.01, nz - wz); M = Mn if f < .42 else S('spine03') if f < .8 else S('spine05'); a = M @ Vector((x, yb - .5, zz)); d = (M.to_3x3() @ Vector((0, 1, 0))).normalized(); hit = bvh.ray_cast(a, d, 1.0)
+            if hit[0]: nr = hit[1] if hit[1].dot(d) < 0 else -hit[1]; pts.append((hit[0] + nr * (lift + (wave(t) if wave else 0)), nr, width(t) if callable(width) else width))
         V, F = [], []
-        for q, (c, nr) in enumerate(pts): nx = pts[min(q + 1, len(pts) - 1)][0] - pts[max(q - 1, 0)][0]; ac = nx.cross(nr).normalized() * .031 * k; V += [c - ac, c + nr * .004, c + ac]
+        for q, (c, nr, w) in enumerate(pts): nx = pts[min(q + 1, len(pts) - 1)][0] - pts[max(q - 1, 0)][0]; ac = nx.cross(nr).normalized() * w * k; V += [c - ac, c + nr * .004, c + ac]
         for q in range(len(pts) - 1): F += [(q * 3, q * 3 + 1, q * 3 + 4, q * 3 + 3), (q * 3 + 1, q * 3 + 2, q * 3 + 5, q * 3 + 4)]
-        l = mesh('lapel', np.array([tuple(v) for v in V]), F, lm); a = l.modifiers.new('a', 'SOLIDIFY'); a.thickness = .009; b = l.modifiers.new('b', 'SUBSURF'); b.levels = b.render_levels = 2; parts.append(l)
-    bm = cloth_mat(spec.get('belt', (.012, .012, .014)), 'belt'); M = S('spine05'); ring = []; ctr = M @ Vector((0, J('spine05')[1], wz)); up = (M.to_3x3() @ Vector((0, 0, 1))).normalized()
-    for a in np.linspace(0, 2 * math.pi, 48, endpoint=False):
-        d = (M.to_3x3() @ Vector((math.sin(a), -math.cos(a), 0))).normalized(); hit = bvh.ray_cast(ctr + d * .6, -d, .6); ring.append(((hit[0] if hit[0] else ctr + d * .15) + d * .040, d))
-    V, F = [], []
-    for c, d in ring: V += [c - up * .024 * k, c + d * .004, c + up * .024 * k]
-    nR = len(ring)
-    for q in range(nR): r = (q + 1) % nR; F += [(q * 3, q * 3 + 1, r * 3 + 1, r * 3), (q * 3 + 1, q * 3 + 2, r * 3 + 2, r * 3 + 1)]
-    b = mesh('belt', np.array([tuple(v) for v in V]), F, bm); a = b.modifiers.new('a', 'SOLIDIFY'); a.thickness = .010; a = b.modifiers.new('b', 'SUBSURF'); a.render_levels = 2; parts.append(b); c, d = ring[0]
-    kn = stage.box('knot', c + d * .014, (.062 * k, .034, .050 * k), bm, .014, 4); parts.append(kn)
-    for sx, L in ((-1, .20), (1, .24)): t = stage.box('tail', c + d * .012 + Vector((sx * .042 * k, 0, -L / 2 * k)), (.040 * k, .008, L * k), bm, .003); t.rotation_euler = (.0, -sx * .26, 0); parts.append(t)
+        if len(pts) < 3: return []
+        l = mesh('lapel', np.array([tuple(v) for v in V]), F, mt); a = l.modifiers.new('a', 'SOLIDIFY'); a.thickness = thick; b = l.modifiers.new('b', 'SUBSURF'); b.levels = b.render_levels = 2; parts.append(l); return pts
+    def buttons(x, z0, z1, n, col, lift=.040, r=.0065):
+        bt = mat('button', col, .3)
+        for t in np.linspace(0, 1, n):
+            zz = z0 + (z1 - z0) * t; f = (nz - zz) / (nz - wz); M = Mn if f < .42 else S('spine03') if f < .8 else S('spine05'); a = M @ Vector((x, J('neck01')[1] - .5, zz)); d = (M.to_3x3() @ Vector((0, 1, 0))).normalized(); hit = bvh.ray_cast(a, d, 1.0)
+            if hit[0]: nr = hit[1] if hit[1].dot(d) < 0 else -hit[1]; bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=.005, location=hit[0] + nr * lift); o = bpy.context.object; o.rotation_euler = nr.to_track_quat('Z', 'Y').to_euler(); o.data.materials.append(bt); parts.append(o)
+    ease = lambda a, b, t: a + (b - a) * t
+    if style == 'gi':
+        for side, lift in ((1, .034), (-1, .041)): strip(lambda t: (side * (.066 * k * (1 - t) ** .8 - .058 * k * t), (nz + .035 * k) * (1 - t) + wz * t), .031, lift, lm)
+    if style != 'gi':                                        # whatever shows in the open neck: a shirt front or an undershirt
+        inn = (np.abs(h.V[:, 0]) < .085 * k) & (h.V[:, 1] < J('neck01')[1] - .01) & (z > waist - .02 * k) & (z < nz + (.035 if style == 'blazer' else -.03) * k) & (head < .5) & (arm < .3); si = shell(h, 'inner', inn.astype(float), np.full(len(h.V), .011), cloth_mat(fit.get('inner', (.66, .65, .62)), 'inner')); si.modifiers.new('s', 'SUBSURF').render_levels = 1; parts.append(si)
+    if style in ('shirt', 'puffy', 'chef'):
+        low = wz + .01 * k if tucked else wz + .01 * k; top_z = nz - .075 * k; strip(lambda t: (0, ease(top_z, low, t)), .015, .031, lm, 30, .006)
+        for side in (1, -1): strip(lambda t: (side * k * ease(.058, .034, t), nz + k * ease(.038, -.072, t)), lambda t: .012 + .020 * t, .037, cloth_mat(fit.get('collar', col), 'collar'), 10, .008)
+    if style == 'shirt': buttons(0, nz - .095 * k, low + .03 * k, 6, fit.get('button', (.75, .73, .68)))
+    if style == 'chef':
+        for x in (-.05, .05): buttons(x * k, nz - .06 * k, wz - .02 * k, 5, (.02, .02, .02), .036, .008)
+    if style == 'puffy':
+        for j, x in enumerate((-.045, -.018, .018, .045)): strip(lambda t: (x * k + .010 * k * math.sin(t * 44 + j), ease(nz - .02 * k, wz + .06 * k, t)), lambda t: .024 + .008 * math.sin(t * 44 + j * 2), .036 + .006 * (j % 2), lm, 60, .004, lambda t: .013 * math.sin(t * 58 + j * 1.7))
+    if style == 'blazer':
+        end = wz + (.06 if not fit.get('sash') else .03) * k
+        if fit.get('tie'): tm_ = cloth_mat(fit['tie'], 'tie'); strip(lambda t: (0, ease(nz - .018 * k, wz - .0 * k, t)), lambda t: .017 + .013 * t, .021, tm_, 24, .006); strip(lambda t: (0, ease(nz + .004 * k, nz - .030 * k, t)), lambda t: .019 - .006 * t, .029, tm_, 6, .012)
+        for side in (1, -1):
+            strip(lambda t: (side * k * (.034 + .028 * (1 - t)), ease(nz + .020 * k, nz - .030 * k, t)), .010, .022, cloth_mat(fit.get('inner', (.70, .69, .66)), 'collar'), 8, .006)
+            strip(lambda t: (side * k * (.012 + .066 * (1 - t) ** .9), ease(nz + .028 * k, end, t)), lambda t: .025 + .013 * math.sin(math.pi * min(1, .15 + t * .9)) ** 1.0, .041, lm, 30)
+        buttons(.004, end - .01 * k, end - .10 * k, 2, fit.get('button', (.03, .025, .02)), .046, .009)
+        if fit.get('double'): buttons(.075 * k, end + .10 * k, end - .10 * k, 3, fit.get('button', (.03, .025, .02)), .038, .009); buttons(-.075 * k, end + .10 * k, end - .10 * k, 3, fit.get('button', (.03, .025, .02)), .038, .009)
+    if style not in ('gi',) and not tucked:                  # the part below the waist hangs clear of the hips and thighs
+        M = S('spine05'); up = (M.to_3x3() @ Vector((0, 0, 1))).normalized(); c0 = M @ Vector((0, J('spine05')[1], wz + .012 * k)); n = 64; V, F, R3, last = [], [], [], None; DZ = (0, .03, .06, .09, .125, .155) if fit.get('sash') else (0, .016, .033, .050, .066, .080)
+        for j, dz in enumerate(DZ):
+            row = []
+            for q in range(n): a = 2 * math.pi * q / n; d = (M.to_3x3() @ Vector((math.sin(a), -math.cos(a), 0))).normalized(); o = c0 - up * dz * k; hit = bvh.ray_cast(o + d * .6, -d, .6); row.append((hit[0] - o).length if hit[0] else .12)
+            row = np.array(row) + .027 + .003 * j; row = row if last is None else np.maximum(row, last + .003)
+            for _ in range(3): row = np.maximum(row, (np.roll(row, 1) + np.roll(row, -1)) / 2)
+            last = row
+            for q in range(n): a = 2 * math.pi * q / n; d = (M.to_3x3() @ Vector((math.sin(a), -math.cos(a), 0))).normalized(); V.append(tuple(c0 - up * dz * k + d * (row[q] + .004 * math.sin(a * 9 + 1) * j / 5))); R3 += [math.sin(a) * .16, -math.cos(a) * .12, wz - dz * k]
+        for j in range(5): F += [(j * n + q, j * n + (q + 1) % n, (j + 1) * n + (q + 1) % n, (j + 1) * n + q) for q in range(n)]
+        sk = mesh('hem', np.array(V), F, m); sk.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', R3); a = sk.modifiers.new('a', 'SOLIDIFY'); a.thickness = .006; a = sk.modifiers.new('s', 'SUBSURF'); a.render_levels = 1; parts.append(sk)
+    if fit.get('strap'): strip(lambda t: (k * ease(-.115, .135, t), ease(nz + .0 * k, wz + .005 * k, t)), .021, .044, mat('leather', fit['strap'], .45), 34, .006)
+    if fit.get('badge'): strip(lambda t: (k * .085, ease(nz - .115 * k, nz - .155 * k, t)), .020, .040, mat('badge', fit['badge'], .35, .7), 5, .005)
+    if style in ('gi', 'puffy') or tucked or fit.get('sash'):
+        bm = cloth_mat(fit.get('belt', (.012, .012, .014)), 'belt'); M = S('spine05'); ring = []; ctr = M @ Vector((0, J('spine05')[1], wz)); up = (M.to_3x3() @ Vector((0, 0, 1))).normalized()
+        for a in np.linspace(0, 2 * math.pi, 48, endpoint=False):
+            d = (M.to_3x3() @ Vector((math.sin(a), -math.cos(a), 0))).normalized(); hit = bvh.ray_cast(ctr + d * .6, -d, .6); ring.append(((hit[0] if hit[0] else ctr + d * .15) + d * (.040 if style == 'gi' else .031), d))
+        V, F = [], []
+        bw = .024 if style in ('gi', 'puffy') else .017
+        for c, d in ring: V += [c - up * bw * k, c + d * .004, c + up * bw * k]
+        nR = len(ring)
+        for q in range(nR): r = (q + 1) % nR; F += [(q * 3, q * 3 + 1, r * 3 + 1, r * 3), (q * 3 + 1, q * 3 + 2, r * 3 + 2, r * 3 + 1)]
+        b = mesh('belt', np.array([tuple(v) for v in V]), F, bm); a = b.modifiers.new('a', 'SOLIDIFY'); a.thickness = .010; a = b.modifiers.new('b', 'SUBSURF'); a.render_levels = 2; parts.append(b); c, d = ring[0]
+        if style == 'gi':
+            kn = stage.box('knot', c + d * .014, (.062 * k, .034, .050 * k), bm, .014, 4); parts.append(kn)
+            for sx, L in ((-1, .20), (1, .24)): t = stage.box('tail', c + d * .012 + Vector((sx * .042 * k, 0, -L / 2 * k)), (.040 * k, .008, L * k), bm, .003); t.rotation_euler = (.0, -sx * .26, 0); parts.append(t)
+        else: parts.append(stage.box('buckle', c + d * .012, (.040 * k, .008, .034 * k), mat('buckle', (.75, .55, .22), .25, 1), .004))
     if sim:
         cm = parts[0].modifiers.new('col', 'COLLISION'); parts[0].collision.thickness_outer = .004; sc = bpy.context.scene; sc.frame_start = 1; sc.frame_end = 26
         for fr in range(1, 27): sc.frame_set(fr)
         for n in [q for q in parts if q.name.startswith('cloth')]:
             dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(n.evaluated_get(dg)); old = n.data; n.modifiers.clear(); n.data = me; me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); a = n.modifiers.new('s2', 'SUBSURF'); a.levels = 0; a.render_levels = 1
         parts[0].modifiers.remove(cm)
-    inner = (top & ((arm < .5) | (along < -.45)) | pants & (z > J('foot.R')[2] + .12 * k)) & ~((h.V[:, 1] < J('neck01')[1]) & (np.abs(h.V[:, 0]) < .09 * k) & (z > waist + .05 * k)); trim(h, parts, inner)
+    inner_ = (top & ((arm < .5) | (along < -.45)) | pants & (z > J('foot.R')[2] + .12 * k)) & ~((h.V[:, 1] < J('neck01')[1]) & (np.abs(h.V[:, 0]) < .09 * k) & (z > waist + .05 * k)); trim(h, parts, inner_)
 def trim(h, parts, hidden):
     """Drops the skin under the clothes so it cannot poke through."""
     import bmesh
     o = parts[0]; idx = np.array(o['idx']); hide = hidden[idx]; bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(hide[v.index] for v in f.verts)], context='FACES'); bm.to_mesh(o.data); bm.free()
 def accessories(h, spec, name, parts):
     M = h.rig.matrix_world @ h.world('head'); _, c, r = head_coords(h, h.V[:1]); body = parts[0]; hm = lambda x, y, z: M @ Vector((c[0] + x * r[0], c[1] - y * r[1], c[2] + z * r[2]))
-    if spec.get('band', True):
+    def lathe(profile, m, n=56):
+        """A hat, as rings around the skull: (size as a function of the angle from the front, height)."""
+        V = [tuple(hm(math.sin(a) * f(a), math.cos(a) * f(a), zf(a))) for f, zf in profile for a in [2 * math.pi * q / n for q in range(n)]]; F = [(j * n + q, j * n + (q + 1) % n, (j + 1) * n + (q + 1) % n, (j + 1) * n + q) for j in range(len(profile) - 1) for q in range(n)]; F.append(tuple((len(profile) - 1) * n + q for q in range(n))); o = mesh('hat', np.array(V), F, m); a = o.modifiers.new('a', 'SOLIDIFY'); a.thickness = .005; a = o.modifiers.new('s', 'SUBSURF'); a.render_levels = 1; parts.append(o)
+    ring = lambda f, zz: ((lambda a: f), (lambda a: zz)); hat = spec.get('hat')
+    if hat == 'toque': hm_ = cloth_mat((.72, .71, .69), 'toque'); lathe([ring(1.13, .40), ring(1.14, .60), ring(1.13, .84), ring(1.16, .90)], hm_); lathe([((lambda a, f=f: f * (1 + .035 * math.sin(a * 11))), (lambda a, zz=zz: zz)) for f, zz in ((1.12, .84), (1.30, 1.00), (1.46, 1.22), (1.44, 1.46), (1.20, 1.64), (.70, 1.70))], hm_)
+    if hat == 'fedora':
+        fm = cloth_mat((.16, .10, .055), 'felt'); lathe([((lambda a: 1.78 + .10 * math.cos(a)), (lambda a: .40 + .10 * abs(math.sin(a)) - .10 * math.cos(a))), ring(1.45, .47), ring(1.17, .52), ring(1.15, .62), ring(1.12, .95), ((lambda a: 1.00), (lambda a: 1.30 - .05 * math.cos(a))), ((lambda a: .72), (lambda a: 1.38)), ((lambda a: .35), (lambda a: 1.24))], fm); lathe([ring(1.185, .53), ring(1.185, .60), ring(1.17, .72)], cloth_mat((.02, .015, .012), 'ribbon'))
+    if hat == 'cap':
+        cm_ = cloth_mat((.035, .055, .13), 'cap'); lathe([ring(1.13, .42), ring(1.15, .62), ring(1.12, .92), ring(.95, 1.18), ring(.55, 1.32), ring(.15, 1.35)], cm_)
+        V, F = [], []; n = 24                                 # the visor, a curved tongue over the brow
+        for q in range(n + 1):
+            a = math.radians(-62 + 124 * q / n)
+            for d in (0, .5, 1): f = 1.12 + .85 * d * max(0, math.cos(a * 1.35)) ** .6; V.append(tuple(hm(math.sin(a) * f, math.cos(a) * f, .47 - .10 * d - .10 * d * math.sin(a) ** 2)))
+        for q in range(n): F += [(q * 3 + e, q * 3 + e + 1, q * 3 + e + 4, q * 3 + e + 3) for e in (0, 1)]
+        o = mesh('visor', np.array(V), F, mat('visor', (.012, .014, .02), .35)); a = o.modifiers.new('a', 'SOLIDIFY'); a.thickness = .005; parts.append(o)
+    if spec.get('band', not hat):
         from mathutils.bvhtree import BVHTree
-        bvh = BVHTree.FromPolygons([Vector(v) for v in h.V], h.faces('body')); m = mat('band', spec.get('bandcol', (.30, .006, .006)), .8); V, F = [], []; n = 64; puff = {'big': .016, 'afro': .010, 'perm': .006, 'swept': .004, 'bob': .008, 'part': .005}.get(spec.get('do'), .003)
+        bvh = BVHTree.FromPolygons([Vector(v) for v in h.V], h.faces('body')); m = mat('band', spec.get('bandcol', (.30, .006, .006)), .8); V, F = [], []; n = 64; puff = {'big': .016, 'afro': .010, 'curls': .012, 'tower': .002, 'perm': .006, 'swept': .004, 'bob': .008, 'part': .005}.get(spec.get('do'), .003)
         for q in range(n):
             a = 2 * math.pi * q / n; d = Vector((math.sin(a), -math.cos(a), 0)); tilt = .035 * -math.cos(a) * -1
             for dz in (-.013, 0, .013):

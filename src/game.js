@@ -135,3 +135,11 @@ export function awards(room) {
 const NICK = ['The Regifter', 'Serenity Later', 'The Human Fund', 'Sir Dents-a-Lot', 'The Pole Vaulter', 'Meatloaf Mike', 'Two Drink Minimum', 'The Close Talker', 'No Tinsel', 'Aluminum Al', 'The Grievance', 'Crushing Debt', 'Uncle Leverage', 'The Low Talker', 'Chop Suey', 'Vandelay', 'The Double Dipper', 'Captain Carpal', 'Lord of the Lager', 'Warranty Void', 'The Wrist', 'Tab Hunter', 'Six-Pack Abs-ent', 'The Coaster', 'Deposit Refund'];
 export const nickname = (not) => { let n; do n = NICK[Math.floor(Math.random() * NICK.length)]; while (n === not); return n; };
 export const makeCode = () => Array.from({ length: 4 }, () => 'BCDFGHJKLMNPQRSTVWXZ'[Math.floor(Math.random() * 20)]).join('');
+
+// The twelve fighters, in the order of art/cast.py: what the chooser calls them, and two lines for their entrance.
+export const ROSTER = [
+  ['The Shrinking Man', 'CLAIMS TO BE AN ARCHITECT', 'IT WAS THE POOL WATER'], ['The Entrance', 'DID NOT KNOCK', 'ATE YOUR CEREAL'], ['The Dancer', 'BANNED FROM WEDDINGS', 'SHOVES FIRST'],
+  ['The Founder', 'INVENTED THIS HOLIDAY', 'FINDS TINSEL DISTRACTING'], ['The Face Painter', 'SUPPORTS THE TEAM', 'YEAH. THAT\'S RIGHT.'], ['The Mother', 'HEARD FROM QUEENS', 'NOT GOING TO THE HOSPITAL'],
+  ['The Pirate', 'DID NOT AGREE TO THE SHIRT', 'BUT IT IS VERY PUFFY'], ['The Mailman', 'DOES NOT WORK IN RAIN', 'YOUR NEMESIS, DOWN THE HALL'], ['The Attorney', 'FINDS THIS OUTRAGEOUS', 'ALSO PREPOSTEROUS'],
+  ['The Soup Man', 'HAVE YOUR ORDER READY', 'NO CHOP FOR YOU'], ['The Low Talker', 'SAID SOMETHING JUST NOW', 'YOU NODDED. TOO LATE.'], ['The Library Cop', 'THAT BOOK IS FROM 1971', 'NOT HERE FOR FUN'],
+];

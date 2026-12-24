@@ -59,8 +59,9 @@ export function findChop(samples, from, axis = null, expectPeak = 0) {
 export const LINE = .66;
 export function findSwipe(pts, from = -Infinity) {
   let win = pts.filter(p => p.t > from); const first = win.findIndex(p => p.y >= LINE - .08); if (first > 0) win = win.filter(p => p.t < win[first].t + 400); if (win.length < 4) return null;
+  // Speed over about 30 ms: touch events arrive unevenly, and one late pair must not look like brute force.
   const ts = [], s = []; let path = 0;
-  for (let i = 1; i < win.length; i++) { const dt = Math.max(1, win[i].t - win[i - 1].t); ts.push(win[i].t); s.push(Math.max(0, (win[i].y - win[i - 1].y) / dt * 1000)); path += Math.hypot(win[i].x - win[i - 1].x, win[i].y - win[i - 1].y); }
+  for (let i = 1; i < win.length; i++) { let j = i - 1; while (j > 0 && win[i].t - win[j].t < 30) j--; const dt = Math.max(1, win[i].t - win[j].t); ts.push(win[i].t); s.push(Math.max(0, (win[i].y - win[j].y) / dt * 1000)); path += Math.hypot(win[i].x - win[i - 1].x, win[i].y - win[i - 1].y); }
   const hit = win.findIndex(p => p.y >= LINE - .08); if (hit < 1 || win[0].y > .5) return null;
   const k = stroke(ts, s, s.indexOf(Math.max(...s))); if (!(k.peak > .6)) return null;
   const last = win.at(-1), go = ts[k.i], held = go - win[0].t, b = win.filter(p => p.t > go - 450 && p.t < go - 30); let drift = 0; for (let i = 1; i < b.length; i++) drift += Math.hypot(b[i].x - b[i - 1].x, b[i].y - b[i - 1].y);

@@ -19,7 +19,7 @@ def main(kind, *a):
     import fighter; from cast import CAST
     spec = dict(CAST[int(a[0])], seed=int(a[0]) + 3)
     if kind == 'portrait':
-        h, parts = fighter.build(spec, 'idle', 0, a[1] if len(a) > 1 else None); c = h.rig.matrix_world @ h.world('head') @ Vector(h.head) + Vector((0, 0, .045)); o = s.camera; s.render.resolution_x = s.render.resolution_y = 640; o.location = c + Vector((.12, -1.9, .02)); o.rotation_euler = (c - o.location).to_track_quat('-Z', 'Y').to_euler(); o.data.angle_y = .30; return shoot(out, True)
+        h, parts = fighter.build(spec, 'idle', 0, a[1] if len(a) > 1 else None); c = h.rig.matrix_world @ h.world('head') @ Vector(h.head) + Vector((0, 0, .065)); o = s.camera; s.render.resolution_x = s.render.resolution_y = 640; o.location = c + Vector((.12, -1.9, .02)); o.rotation_euler = (c - o.location).to_track_quat('-Z', 'Y').to_euler(); o.data.angle_y = .33; return shoot(out, True)
     name = a[1]; st = {'hit': 'crush', 'tap': 'dent', 'smash': 'flat'}.get(name, 'full'); depth = {'hit': .125, 'tap': .02, 'smash': .31}.get(name, 0); fighter.build(spec, {'tap': 'hit', 'smash': 'hit'}.get(name, name), depth, 'pain' if name == 'tap' else None); bounce(); P, K, C = props(st)
     # Only a landed hand is drawn over the can. Every other pose is drawn behind the plank, so it needs no cut-out for it.
     for o in P: o.is_holdout = True
@@ -28,5 +28,5 @@ def main(kind, *a):
         else: o.visible_camera = False
     if name == 'sore':                                   # the shorter fighters' elbows would be inside the can, in the dark
         for o in tree(C): o.hide_render = True
-    s.render.use_border = True; s.render.use_crop_to_border = False; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = .28, .72, 0, 1; shoot(out, True)
+    s.render.use_border = True; s.render.use_crop_to_border = False; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = .24, .76, 0, 1; shoot(out, True)
 main(*sys.argv[1:])

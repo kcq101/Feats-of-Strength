@@ -14,7 +14,7 @@ The Beer Chop Championship. A Festivus arcade tournament for 2 to 12 friends in 
 - `database.rules.json` must be published in the Firebase console. `src/config.js` holds the public web config.
 
 ## The pictures
-- Everything in `img/` was rendered for this game with Blender from the scripts in `art/`. `art/cast.py` lists the twelve fighters.
+- Everything in `img/` was rendered for this game with Blender from the scripts in `art/`. `art/cast.py` lists the twelve fighters: original characters built on Seinfeld types, not likenesses of its actors. Their titles and entrance lines are `ROSTER` in `src/game.js`, in the same order.
 - To rebuild: install `bpy`, point `MH` at MakeHuman's `makehuman/data` folder, run `art/render.py` for each picture (`fighter 0 guard`, `portrait 0`, `props full`, `bg`) and `art/logo.py`, then `art/pack.py`.
 - The fighters are shaped from the MakeHuman base mesh (CC0). Hair, clothes, props and room are original. Fonts are Anton and Barlow Condensed (SIL Open Font License, texts in `fonts/`).
 
